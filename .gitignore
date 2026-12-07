@@ -1,0 +1,9 @@
+# 业务模板与 OCR 模型：体积/合规原因不入库
+模板/
+assets/tesseract/
+
+# 打包产物与本机测试资产
+*.zip
+_dev/
+node_modules/
+*.log
