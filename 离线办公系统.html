@@ -328,14 +328,117 @@
   /* 记录启动期脚本错误：某个 <script> 段整体抛错时（缺 assets/lib、内核不认某段语法），
      对应模块会根本不注册，界面就是一块空白；这里把首个错误留给模块页展示 */
   W.__BOOT_ERRORS__ = [];
-  W.addEventListener('error', function (e) {
+  function pushBootError(src, err) {
     try {
-      if (e && e.message && W.__BOOT_ERRORS__.length < 8) {
-        var f = (e.filename || '').split('/').pop() || '';
-        W.__BOOT_ERRORS__.push(e.message + (f ? '（' + f + ':' + e.lineno + '）' : ''));
-      }
+      if (W.__BOOT_ERRORS__.length >= 8) return;
+      var msg = (err && err.message) ? err.message : String(err);
+      var f = (err && err.filename ? String(err.filename) : '').split('/').pop() || '';
+      var line = err && err.lineno ? (':' + err.lineno) : '';
+      var stack = err && err.stack ? String(err.stack).split('\n').slice(0, 3).join(' ↩ ') : '';
+      var entry = { msg: msg, where: f ? (f + line) : '', stack: stack, src: src || 'error' };
+      W.__BOOT_ERRORS__.push(entry);
     } catch (x) {}
+  }
+  W.addEventListener('error', function (e) { pushBootError('error', e); }, true);
+  W.addEventListener('unhandledrejection', function (e) {
+    pushBootError('Promise', e && e.reason ? e.reason : e);
   }, true);
+
+  /* ---------- 内嵌 SVG 图标（不依赖系统 emoji 字形，跨机器不空白） ----------
+     国产机/旧内核常缺 emoji 字体，彩色 emoji 会渲染成空白方块；这里把常用图标
+     换成 24×24 线性 SVG（currentColor 描边），由 __replaceEmojiIcons 在渲染后
+     统一替换文本节点里的对应 emoji，静态导航与 JS 生成串一并覆盖。 */
+  W.__ICONS = {
+    doc: '<path d="M7 3.5h7l4 4V20.5H7z"/><path d="M14 3.5V7.5h4"/><path d="M9.5 15.5l5-5"/>',
+    folder: '<path d="M3.5 7.5a2 2 0 0 1 2-2h3.6l1.9 2h7.5a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2z"/>',
+    chart: '<path d="M5 20V13"/><path d="M10 20V8"/><path d="M15 20v-6"/><path d="M20 20H4"/>',
+    unlock: '<rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 7.8-1.3"/><path d="M12 14v2.5"/>',
+    lock: '<rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><path d="M12 14v2.5"/>',
+    search: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>',
+    image: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="9.5" r="1.4"/><path d="M4.5 17l4.5-4.5 3 3 3.5-3.5 4 4"/>',
+    scissors: '<circle cx="6.5" cy="6.5" r="2.5"/><circle cx="6.5" cy="17.5" r="2.5"/><path d="M8.3 8.3L19 19.5M8.3 15.7L19 4.5"/>',
+    link: '<path d="M10 14a4 4 0 0 0 5.7.4l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5"/><path d="M14 10a4 4 0 0 0-5.7-.4l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5"/>',
+    trash: '<path d="M4.5 6.5h15"/><path d="M9 6V4.5h6V6"/><path d="M6.5 6.5l1 13h9l1-13"/><path d="M10 10.5v6M14 10.5v6"/>',
+    broom: '<path d="M15.5 3.5l5 5"/><path d="M13 6l5 5"/><path d="M13 6L6.5 15c-.8 1.2.2 2.8 1.7 2.5l4.3-1 3 3.2"/>',
+    books: '<path d="M4 5.5h6v13H4z"/><path d="M14 5.5h6v13h-6z"/><path d="M7 8.5h2M17 8.5h2"/>',
+    hash: '<path d="M9 4l-2 16M17 4l-2 16M4.5 9h15M4.5 15h15"/>',
+    mail: '<rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M4 7l8 6 8-6"/>',
+    key: '<circle cx="8" cy="8" r="3.2"/><path d="M10.3 10.3L19 19M16 16l2-2M13.5 13.5l2-2"/>',
+    check: '<circle cx="12" cy="12" r="8.2"/><path d="M8.3 12.3l2.5 2.5 4.9-5.3"/>',
+    bulb: '<path d="M9.5 18h5M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.8.6 1.5 1.6 1.5 2.6h4c0-1 .7-2 1.5-2.6A6 6 0 0 0 12 3z"/>',
+    save: '<path d="M5 3.5h11l3 3V20H5z"/><path d="M8 3.5V9h8V3.5"/><rect x="8.5" y="13" width="7" height="5.5"/>',
+    pencil: '<path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/><path d="M14 6.5l3 3"/>',
+    door: '<path d="M6 3.5h12V21H6z"/><path d="M10 12.5h.01"/><path d="M18 3.5v17"/>',
+    filter: '<path d="M4 5h16l-6.5 7v5l-3 2v-5z"/>',
+    shield: '<path d="M12 3l7 2.8v5.4c0 4.4-3 7.5-7 9.3-4-1.8-7-4.9-7-9.3V5.8z"/><path d="M8.8 12l2.2 2.2 4.2-4.4"/>',
+    question: '<path d="M9 9.2a3 3 0 1 1 4.4 2.6c-1 .6-1.4 1.2-1.4 2.2"/><path d="M12 17.5h.01"/>',
+    sparkles: '<path d="M12 4l1.7 4.3L18 10l-4.3 1.7L12 16l-1.7-4.3L6 10l4.3-1.7z"/><path d="M18.5 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
+    file: '<path d="M7 3.5h7l4 4V20.5H7z"/><path d="M14 3.5V7.5h4"/>',
+    dot: '<circle cx="12" cy="12" r="5" fill="currentColor" stroke="none"/>',
+    gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8"/>',
+    warning: '<path d="M12 3.5L2.8 19.5h18.4z"/><path d="M12 9.5v4.5"/><path d="M12 16.5h.01"/>',
+    ban: '<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>',
+    zap: '<path d="M13 3L5 13h5l-1 8 8-11h-5z"/>',
+    cross: '<path d="M7 7l10 10M17 7L7 17"/>',
+    checkbox: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>',
+    clip: '<path d="M9 7l6 6a2.8 2.8 0 0 0 4-4l-5.7-5.7a2.8 2.8 0 0 0-4 4l4.3 4.3"/>',
+    calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/>',
+    star: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9 6.8 19.6l1-5.8L3.5 9.7l5.9-.9z"/>'
+  };
+  W.__ic = function (name) {
+    return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + (W.__ICONS[name] || '') + '</svg>';
+  };
+  var EMOJI_ICON = {
+    '📝': 'doc', '📄': 'file', '📁': 'folder', '📂': 'folder', '📊': 'chart', '🔓': 'unlock', '🔒': 'lock',
+    '🔍': 'search', '🔎': 'search', '🖼️': 'image', '🖼': 'image', '✂️': 'scissors', '✂': 'scissors',
+    '🔗': 'link', '🗑': 'trash', '🧹': 'broom', '📚': 'books', '🔢': 'hash', '📨': 'mail',
+    '🔑': 'key', '✅': 'check', '💡': 'bulb', '💾': 'save', '✏️': 'pencil', '✏': 'pencil',
+    '🚪': 'door', '🔻': 'filter', '🩺': 'shield', '❓': 'question', '✨': 'sparkles',
+    '📘': 'file', '📗': 'file', '📙': 'file', '📕': 'file', '📃': 'file', '🎵': 'file',
+    '🎬': 'file', '🗜': 'file', '📋': 'file', '🟢': 'dot', '⚙': 'gear',
+    '⚠': 'warning', '⛔': 'ban', '⚡': 'zap', '❌': 'cross', '☑': 'checkbox', '📎': 'clip', '📅': 'calendar', '⭐': 'star'
+  };
+  var __EMOJI_RE = /([\uD800-\uDBFF][\uDC00-\uDFFF]|[✂✅❓⚙✨🗑🧹📁📂📄📊🔍🔎🖼🔓🔒🔗📚🔢📨🔑💡💾✏🚪🔻🩺📘📗📙📕📃🎵🎬🗜📋🟢⚠⛔⚡❌☑📎📅⭐])️?/g;
+  W.__replaceEmojiIcons = function (root) {
+    if (!root || !root.querySelectorAll) return;
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (n) {
+        var p = n.parentNode; if (!p) return NodeFilter.FILTER_REJECT;
+        var tag = p.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SCRIPT' || tag === 'STYLE') return NodeFilter.FILTER_REJECT;
+        __EMOJI_RE.lastIndex = 0;
+        return __EMOJI_RE.test(n.nodeValue || '') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+      }
+    });
+    var nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    nodes.forEach(function (n) {
+      var t = n.nodeValue; if (!t) return;
+      __EMOJI_RE.lastIndex = 0;
+      var frag = document.createDocumentFragment(), last = 0, m;
+      while ((m = __EMOJI_RE.exec(t))) {
+        if (m.index > last) frag.appendChild(document.createTextNode(t.slice(last, m.index)));
+        var name = EMOJI_ICON[m[1]];
+        if (name) {
+          var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          svg.setAttribute('class', 'ic'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+          svg.innerHTML = W.__ICONS[name]; frag.appendChild(svg);
+        } else {
+          frag.appendChild(document.createTextNode(m[1]));
+        }
+        last = __EMOJI_RE.lastIndex;
+      }
+      if (last < t.length) frag.appendChild(document.createTextNode(t.slice(last)));
+      n.parentNode.replaceChild(frag, n);
+    });
+  };
+  /* 把结构化错误条目拼成可读文本（自检报告 / 模块失败页复用） */
+  W.__formatBootErrors = function (list) {
+    return (list || []).map(function (e) {
+      if (typeof e === 'string') return e;
+      return (e.msg || '') + (e.where ? '（' + e.where + '）' : '') + (e.stack ? ' ↩ ' + e.stack : '');
+    }).join('；');
+  };
   var ua = navigator.userAgent || '';
   var mv = ua.match(/Chrome\/(\d+)/) || ua.match(/Chromium\/(\d+)/);
   var major = mv ? parseInt(mv[1], 10) : 0;
@@ -381,10 +484,58 @@
 <script src="assets/lib/xlsx.full.min.js"></script>
 <script src="assets/lib/jszip.min.js"></script>
 <script src="assets/lib/FileSaver.min.js"></script>
-<script src="assets/lib/pdf.min.js"></script>
+<script>
+/* pdf.js 按内核自动切换：旧内核（Chromium<93，或 ARM64 旧版）用 2.16 legacy 构建，新内核用 3.11 标准版；
+   file:// 与旧内核环境自动关闭 Worker，避免 Worker 起不来导致整份 PDF 渲染失败。 */
+(function(){
+  function loadScript(src){
+    return new Promise(function(res,rej){
+      var s=document.createElement('script');
+      s.src=src;
+      s.onload=function(){res()};
+      s.onerror=function(){rej(new Error('脚本加载失败：'+src))};
+      document.head.appendChild(s);
+    });
+  }
+  var cp=window.__COMPAT__||{};
+  var ua=navigator.userAgent||'';
+  var isArm=/aarch64|arm64/i.test(ua);
+  var legacy=(cp.major>0&&cp.major<93)||(isArm&&cp.major>0&&cp.major<100);
+  window.__PDFJS_INFO__={legacy:legacy,ready:false,variant:legacy?'pdf.js 2.16（旧内核兼容版）':'pdf.js 3.11（标准版）'};
+  var boot=null;
+  async function ensurePdfJs(){
+    var first=legacy?'assets/lib/pdf.legacy.min.js':'assets/lib/pdf.min.js';
+    try{ await loadScript(first); }
+    catch(e){ try{ await loadScript('assets/lib/pdf.min.js'); }catch(e2){} }
+    if(window.pdfjsLib){
+      try{
+        var GO=pdfjsLib.GlobalWorkerOptions;
+        if(window.__COMPAT__&&(window.__COMPAT__.legacy||location.protocol==='file:')){
+          GO.workerSrc='';
+          if('disableWorker' in GO)GO.disableWorker=true;
+        }else{
+          GO.workerSrc='assets/lib/pdf.worker.min.js';
+        }
+      }catch(e){}
+    }
+    window.__PDFJS_INFO__.ready=true;
+    return window.pdfjsLib;
+  }
+  /* 惰性加载：首次调用时才拉取对应构建；并发调用复用同一份 Promise */
+  window.__ensurePdfJs=function(){ if(!boot)boot=ensurePdfJs(); return boot; };
+})();
+</script>
 <script src="assets/lib/pdf-lib.min.js"></script>
 <script src="assets/lib/tesseract.min.js"></script>
 <script src="assets/lib/docx.umd.js"></script>
+<!-- 包内兜底字体：优先用系统已装字体，缺失时回退到本目录自带字体（仅影响页面预览，不写入导出文件） -->
+<style>
+@font-face{font-family:'仿宋_GB2312';src:local('仿宋_GB2312'),url('assets/fonts/fangsong.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'黑体';src:local('黑体'),local('SimHei'),url('assets/fonts/heiti.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'楷体_GB2312';src:local('楷体_GB2312'),local('楷体'),url('assets/fonts/kaiti.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'宋体';src:local('宋体'),local('SimSun'),url('assets/fonts/songti.ttf') format('truetype');font-display:swap}
+@font-face{font-family:'Times New Roman';src:local('Times New Roman'),url('assets/fonts/times.ttf') format('truetype');font-display:swap}
+</style>
 <style>
 /* ============ 全局变量与基础 ============ */
 :root{
@@ -452,6 +603,9 @@ ul{list-style:none}
   transition:all .15s;font-size:13.5px;
 }
 .nav-item .ico{width:20px;text-align:center;font-size:15px;flex:none}
+.ic{width:1.15em;height:1.15em;flex:none;vertical-align:-0.2em;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+button .ic,.btn .ic{margin-right:5px}
+.nav-item .ic{width:18px;height:18px}
 .nav-item:hover{background:var(--blue-bg);color:var(--navy)}
 .nav-item.active{background:linear-gradient(135deg,var(--navy),var(--navy-light));color:#fff;box-shadow:var(--shadow)}
 .nav-item.active .ico{color:#ffd9a0}
@@ -1424,6 +1578,7 @@ function switchRoute(route){
       routeFail(route,view,err);
     }
   }
+  if(window.__replaceEmojiIcons)window.__replaceEmojiIcons(view);
   window.scrollTo(0,0);
 }
 /* 模块初始化失败的可读提示（替代空白页） */
@@ -1433,7 +1588,7 @@ function routeFail(route,view,err){
   const msg=(err&&(err.message||err))||'未知错误';
   const boot=(window.__BOOT_ERRORS__||[]);
   const stack=[].concat(
-    boot.length?['启动期脚本错误：'].concat(boot):[],
+    boot.length?['启动期脚本错误：',(window.__formatBootErrors?window.__formatBootErrors(boot):boot.join('；'))]:[],
     err&&err.stack?String(err.stack).split('\n').slice(0,3):[]
   ).join('\n');
   const c=window.__COMPAT__||{};
@@ -1470,9 +1625,18 @@ function routeFail(route,view,err){
   };
 }
 $$('.nav-item').forEach(n=>n.onclick=()=>{location.hash=n.dataset.route});
-function handleHash(){switchRoute(location.hash.replace(/^#\/?/,''))}
+function handleHash(){if(window.__replaceEmojiIcons)window.__replaceEmojiIcons(document.body);switchRoute(location.hash.replace(/^#\/?/,''))}
 window.addEventListener('hashchange',handleHash);
 window.addEventListener('load',handleHash);
+/* 模块内动态重建列表/弹窗时，新插入的 emoji 同样归一化为 SVG 图标 */
+if(window.__replaceEmojiIcons && !window.__iconObs){
+  window.__iconObs=new MutationObserver(function(muts){
+    muts.forEach(function(m){
+      m.addedNodes.forEach(function(n){ if(n.nodeType===1)window.__replaceEmojiIcons(n); });
+    });
+  });
+  window.__iconObs.observe(document.body,{childList:true,subtree:true});
+}
 window.routeInit={};
 </script>
 
@@ -5677,8 +5841,7 @@ async function runMailMerge(){
 
 <!-- ################ 模块脚本：OCR 与 PDF 编辑 ################ -->
 <script>
-/* pdf.js 本地 worker 配置 */
-pdfjsLib.GlobalWorkerOptions.workerSrc='assets/lib/pdf.worker.min.js';
+/* pdf.js 加载与 Worker 策略由顶部 __ensurePdfJs 加载器统一处理（按内核切换、file:// 关闭 Worker） */
 const OCR={tab:'edit',pdfDoc:null,pageNum:1,rendering:false,pageInfo:{},tessWorker:null,selMode:'auto'};
 
 $('#view-ocr').innerHTML=`
@@ -5943,6 +6106,7 @@ async function loadOcrFile(file){
   const buf=await file.arrayBuffer();OCR.fileBuffer=buf;
   if(/\.pdf$/i.test(file.name)){
     try{
+      await window.__ensurePdfJs();
       /* 传副本给 pdf.js：其内部会 transfer 分离 ArrayBuffer，保留原始 buf 供后续编辑/拆分使用 */
       const workBuf=buf.slice(0);
       OCR.pdfDoc=await pdfjsLib.getDocument({data:new Uint8Array(workBuf)}).promise;
@@ -5975,40 +6139,51 @@ async function loadOcrFile(file){
   }
 }
 
+/* 2×2 矩阵复合（等价 pdf.js Util.transform，避免依赖各版本导出的 Util 命名空间） */
+function pdfTransform(mp,it){
+  const a=it[0],b=it[1],c=it[2],d=it[3],e=it[4],f=it[5];
+  return [mp[0]*a+mp[2]*b, mp[1]*a+mp[3]*b, mp[0]*c+mp[2]*d, mp[1]*c+mp[3]*d, mp[0]*e+mp[2]*f+mp[4], mp[1]*e+mp[3]*f+mp[5]];
+}
 /* ---------- 渲染 PDF 页面（canvas + 文字层） ---------- */
 async function renderPdfPage(num){
   if(!OCR.pdfDoc||OCR.rendering)return;
   if(num<1||num>OCR.pdfDoc.numPages)return;
   OCR.rendering=true;
-  const page=await OCR.pdfDoc.getPage(num);
-  const dpr=Math.min(window.devicePixelRatio||1,2);
-  const cssMaxW=880;
-  let viewport=page.getViewport({scale:1});
-  const baseScale=cssMaxW/viewport.width;
-  const view=page.getViewport({scale:baseScale});
-  const canvas=$('#ocr-canvas'),ctx=canvas.getContext('2d');
-  canvas.width=Math.floor(view.width*dpr);canvas.height=Math.floor(view.height*dpr);
-  canvas.style.width=view.width+'px';canvas.style.height=view.height+'px';
-  await page.render({canvasContext:ctx,viewport:view,transform:dpr!==1?[dpr,0,0,dpr,0,0]:undefined}).promise;
+  try{
+    const page=await OCR.pdfDoc.getPage(num);
+    const dpr=Math.min(window.devicePixelRatio||1,2);
+    const cssMaxW=880;
+    let viewport=page.getViewport({scale:1});
+    const baseScale=cssMaxW/viewport.width;
+    const view=page.getViewport({scale:baseScale});
+    const canvas=$('#ocr-canvas'),ctx=canvas.getContext('2d');
+    canvas.width=Math.floor(view.width*dpr);canvas.height=Math.floor(view.height*dpr);
+    canvas.style.width=view.width+'px';canvas.style.height=view.height+'px';
+    await page.render({canvasContext:ctx,viewport:view,transform:dpr!==1?[dpr,0,0,dpr,0,0]:undefined}).promise;
 
-  /* 文字层 */
-  const textContent=await page.getTextContent();
-  const tl=$('#ocr-textlayer');
-  tl.style.width=view.width+'px';tl.style.height=view.height+'px';
-  tl.innerHTML='';
-  textContent.items.forEach(item=>{
-    const tx=pdfjsLib.Util.transform(view.transform,item.transform);
-    const s=document.createElement('span');
-    const fontH=Math.hypot(tx[2],tx[3]);
-    s.style.left=tx[4]+'px';s.style.top=(tx[5]-fontH)+'px';
-    s.style.fontSize=fontH+'px';s.style.fontFamily=item.fontName;
-    s.textContent=item.str;
-    if(item.hasEOL){s.appendChild(document.createTextNode(' '))}
-    tl.appendChild(s);
-  });
-  OCR.pageInfo={page,viewport:view,textContent,width:view.width,height:view.height};
-  OCR.pageNum=num;OCR.rendering=false;
-  $('#ocr-pageinfo').textContent='第 '+num+' / '+OCR.pdfDoc.numPages+' 页';
+    /* 文字层 */
+    const textContent=await page.getTextContent();
+    const tl=$('#ocr-textlayer');
+    tl.style.width=view.width+'px';tl.style.height=view.height+'px';
+    tl.innerHTML='';
+    textContent.items.forEach(item=>{
+      const tx=pdfTransform(view.transform,item.transform);
+      const s=document.createElement('span');
+      const fontH=Math.hypot(tx[2],tx[3]);
+      s.style.left=tx[4]+'px';s.style.top=(tx[5]-fontH)+'px';
+      s.style.fontSize=fontH+'px';s.style.fontFamily=item.fontName;
+      s.textContent=item.str;
+      if(item.hasEOL){s.appendChild(document.createTextNode(' '))}
+      tl.appendChild(s);
+    });
+    OCR.pageInfo={page,viewport:view,textContent,width:view.width,height:view.height};
+    OCR.pageNum=num;
+    $('#ocr-pageinfo').textContent='第 '+num+' / '+OCR.pdfDoc.numPages+' 页';
+  }catch(e){
+    toast('页面渲染失败',e&&e.message?e.message:String(e),'err');
+  }finally{
+    OCR.rendering=false;
+  }
 }
 async function gotoPage(n){
   if(!OCR.pdfDoc)return;
@@ -6072,7 +6247,7 @@ function extractTextInRect(rect){
   const rx=rect.x*scale,ry=rect.y*scale,rw=rect.w*scale,rh=rect.h*scale;
   const lines=[];
   textContent.items.forEach(item=>{
-    const tx=pdfjsLib.Util.transform(OCR.pageInfo.viewport.transform,item.transform);
+    const tx=pdfTransform(OCR.pageInfo.viewport.transform,item.transform);
     const fontH=Math.hypot(tx[2],tx[3]);
     const ix=tx[4],iy=tx[5]-fontH,iw=item.width*OCR.pageInfo.viewport.scale,ih=fontH;
     /* 中心点或相交判断 */
@@ -6306,7 +6481,7 @@ async function ocrRegion(rect){
 const PM_TW=112, PM_TH=160;                 /* 缩略图 canvas 物理像素（低精度，减少卡顿） */
 const IO_OK=typeof IntersectionObserver==='function';
 OCR.uidSeq=0;OCR.pages=[];OCR.sel=new Set();OCR.anchor=null;
-OCR.docCache=new Map();OCR.thumbCache=new Map();OCR.renderQueue=[];OCR.pumping=false;
+OCR.docCache=new Map();OCR.thumbCache=new Map();OCR.thumbErr=new Map();OCR.renderQueue=[];OCR.pumping=false;
 let dragUids=null,dropMark=null,internalDrag=false;
 
 function newUid(){OCR.uidSeq++;return 'u'+OCR.uidSeq+'_'+Math.random().toString(36).slice(2,7)}
@@ -6316,7 +6491,7 @@ function cardByUid(uid){return document.querySelector('#pm-grid .pm-card[data-ui
 /* 初始化/重置编辑状态，并把主 PDF 展开为页面序列 */
 function initEditPages(file){
   OCR.uidSeq=0;OCR.pages=[];OCR.sel=new Set();OCR.anchor=null;
-  OCR.docCache=new Map();OCR.thumbCache=new Map();OCR.renderQueue=[];OCR.pumping=false;
+  OCR.docCache=new Map();OCR.thumbCache=new Map();OCR.thumbErr=new Map();OCR.renderQueue=[];OCR.pumping=false;
   if(!OCR.pdfDoc)return;
   OCR.docCache.set(file,OCR.pdfDoc);
   for(let k=1;k<=OCR.pdfDoc.numPages;k++)OCR.pages.push(makePageObj('pdf',file,k,0));
@@ -6325,6 +6500,7 @@ function initEditPages(file){
 /* pdf.js 文档缓存：同一文件只加载一次 */
 async function getPdfJsDoc(file){
   if(OCR.docCache.has(file))return OCR.docCache.get(file);
+  await window.__ensurePdfJs();
   const doc=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
   OCR.docCache.set(file,doc);return doc;
 }
@@ -6342,6 +6518,7 @@ async function renderThumbData(obj){
     await page.render({canvasContext:ctx,viewport:view}).promise;
   }else{
     const img=await loadImageFile(obj.file);
+    if(!img||!img.naturalWidth||!img.naturalHeight)throw new Error('图片解码失败');
     const s=Math.min(PM_TW/img.naturalWidth,PM_TH/img.naturalHeight);
     cv.width=Math.round(img.naturalWidth*s);cv.height=Math.round(img.naturalHeight*s);
     ctx.drawImage(img,0,0,cv.width,cv.height);
@@ -6357,6 +6534,12 @@ function fillBox(box,uid,obj){
   im.src=OCR.thumbCache.get(uid);
   box.appendChild(im);
 }
+/* 缩略图渲染失败：显示失败占位，不再一直停在“加载中…” */
+function fillThumbErr(box,msg){
+  if(!box)return;
+  box.innerHTML='<span class="pm-placeholder" style="color:#c0392b">渲染失败</span>';
+  box.title=msg||'';
+}
 
 /* 串行渲染队列：避免并发渲染卡死，DOM 重建后按 uid 重新定位盒子 */
 async function pump(){
@@ -6367,7 +6550,12 @@ async function pump(){
       if(OCR.thumbCache.has(uid))continue;
       const obj=OCR.pages.find(p=>p.uid===uid);
       if(!obj)continue;
-      try{OCR.thumbCache.set(uid,await renderThumbData(obj));}catch(e){continue}
+      try{OCR.thumbCache.set(uid,await renderThumbData(obj));}
+      catch(e){
+        OCR.thumbErr.set(uid,e&&e.message?e.message:String(e));
+        fillThumbErr(document.querySelector('.pm-thumbbox[data-uid="'+uid+'"]'),OCR.thumbErr.get(uid));
+        continue;
+      }
       const box=document.querySelector('.pm-thumbbox[data-uid="'+uid+'"]');
       if(box)fillBox(box,uid,obj);
     }
@@ -6393,6 +6581,7 @@ function renderPageManager(){
     const box=document.createElement('div');
     box.className='pm-thumbbox';box.dataset.uid=obj.uid;
     if(OCR.thumbCache.has(obj.uid))fillBox(box,obj.uid,obj);
+    else if(OCR.thumbErr.has(obj.uid))fillThumbErr(box,OCR.thumbErr.get(obj.uid));
     else box.innerHTML='<span class="pm-placeholder">加载中…</span>';
     const meta=document.createElement('div');meta.className='pm-meta';
     meta.innerHTML='<span class="pm-pageno">'+(idx+1)+'</span>'+(obj.rotation?'<span class="pm-rot">↻'+obj.rotation+'°</span>':'');
@@ -6719,6 +6908,7 @@ function loadImageFile(file){
 }
 /* 渲染某 PDF 文件指定页（1-based）到独立 canvas，scale 为清晰度倍率 */
 async function renderPdfFilePage(file,pageNum,scale){
+  await window.__ensurePdfJs();
   const doc=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
   const page=await doc.getPage(pageNum);
   const vp=page.getViewport({scale});
@@ -6761,6 +6951,7 @@ async function batchPdfToImages(){
   try{
     /* 先统计总页数并缓存页数，便于进度显示与单页文件命名 */
     const meta=[];let total=0,done=0;
+    await window.__ensurePdfJs();
     for(const f of pdfs){
       const doc=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;
       meta.push({f,pages:doc.numPages});total+=doc.numPages;
@@ -6787,6 +6978,7 @@ async function batchOcr(){
     const worker=await getTessWorker();
     /* 展开为待识别任务：page=0 表示图片，否则为 PDF 页号 */
     const tasks=[];
+    await window.__ensurePdfJs();
     for(const f of files){
       if(/\.pdf$/i.test(f.name)){
         const doc=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;
@@ -6802,6 +6994,7 @@ async function batchOcr(){
       if(t.page>0){cv=await renderPdfFilePage(t.file,t.page,scale)}
       else{
         const img=await loadImageFile(t.file);
+        if(!img||!img.width||!img.height)throw new Error('图片解码失败');
         cv=document.createElement('canvas');cv.width=img.width;cv.height=img.height;
         cv.getContext('2d').drawImage(img,0,0);
       }
@@ -6973,6 +7166,7 @@ function openModal(title,bodyHtml,opts={}){
     ${foot?`<div class="r10-modal-foot">${foot}</div>`:''}
   </div>`;
   document.body.appendChild(mask);
+  if(window.__replaceEmojiIcons)window.__replaceEmojiIcons(mask);
   const close=()=>closeModal();
   mask.querySelector('#r10-modal-x').onclick=close;
   mask.addEventListener('mousedown',e=>{if(e.target===mask)close()});
@@ -7253,17 +7447,21 @@ async function runSelfCheck(){
       cp.patched.length?('旧内核，已自动补齐 '+cp.patched.length+' 项能力：'+cp.patched.join('、')):'内核较新，无需补齐');
     if(cp.failed.length)add('兼容层补齐失败',"err",cp.failed.join('、'));
   }
-  if((window.__BOOT_ERRORS__||[]).length)add('启动期脚本错误','err',window.__BOOT_ERRORS__.slice(0,3).join('；'));
+  if((window.__BOOT_ERRORS__||[]).length)add('启动期脚本错误','err',(window.__formatBootErrors?window.__formatBootErrors(window.__BOOT_ERRORS__.slice(0,3)):''));
   add('网络状态',navigator.onLine?'info':'ok',navigator.onLine?'在线（系统仍不依赖网络）':'离线（可正常使用）');
 
-  /* 关键 JS 库 */
+  /* 关键 JS 库（pdf.js 为按需懒加载，先等其加载完成再检测） */
+  if(window.__ensurePdfJs){ try{ await window.__ensurePdfJs(); }catch(e){} }
   const libs=[['XLSX',typeof XLSX!=='undefined'],['JSZip',typeof JSZip!=='undefined'],['FileSaver',typeof saveAs!=='undefined'],
     ['pdf.js',typeof pdfjsLib!=='undefined'],['pdf-lib',typeof PDFLib!=='undefined'],['Tesseract',typeof Tesseract!=='undefined'],
     ['docx',typeof docx!=='undefined']];
   libs.forEach(([n,ok])=>add('库：'+n,ok?'ok':'err',ok?'已加载':'缺失，将影响对应功能'));
+  const pj=window.__PDFJS_INFO__;
+  if(pj)add('PDF 引擎',pj.ready?'ok':'warn',pj.variant+(pj.legacy?'；旧内核已切换兼容构建':''));
 
-  /* 字体（逐个检测首选字体） */
-  Object.keys(FONT).forEach(k=>add('字体：'+FONT_CN[k],fontKeyAvail(k)?'ok':'warn',fontKeyAvail(k)?'已安装':'未安装，将自动回退'));
+  /* 字体（逐个检测首选字体；先等包内字体加载完成再测量） */
+  if(document.fonts&&document.fonts.ready){ try{ await document.fonts.ready; }catch(e){} }
+  Object.keys(FONT).forEach(k=>add('字体：'+FONT_CN[k],fontKeyAvail(k)?'ok':'warn',fontKeyAvail(k)?'已安装':'未安装，已用包内字体兜底'));
 
   /* 浏览器关键能力 */
   const caps=[['Blob/ObjectURL',typeof Blob!=='undefined'&&URL.createObjectURL],['Web Worker',typeof Worker!=='undefined'],
@@ -9364,8 +9562,8 @@ async function bbExtractText(file, ext) {
       return { text: parts.join('\n\n') };
     }
     if (ext === 'pdf') {
+      await window.__ensurePdfJs();
       if (!window.pdfjsLib) return { text: '', err: 'PDF 解析库未加载' };
-      pdfjsLib.GlobalWorkerOptions.workerSrc = 'assets/lib/pdf.worker.min.js';
       const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
       const pages = Math.min(doc.numPages, 40);
       const parts = [];
@@ -14700,6 +14898,7 @@ async function imageToSize(file,opt){
 
 /* ---------------- 四、PDF：转图重排到指定体积 ---------------- */
 async function pdfToSize(file,opt){
+  await window.__ensurePdfJs();
   var data=new Uint8Array(await file.arrayBuffer());
   var doc=await pdfjsLib.getDocument({data:data}).promise;
   async function renderCanvases(dpi){
@@ -14827,6 +15026,7 @@ async function picToPdf(files,opt){
   return new Blob([await saveCleanPdf(out)],{type:'application/pdf'});
 }
 async function pdfToPics(file,opt){
+  await window.__ensurePdfJs();
   var data=new Uint8Array(await file.arrayBuffer());
   var doc=await pdfjsLib.getDocument({data:data}).promise;
   var list=[];
