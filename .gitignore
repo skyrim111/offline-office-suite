@@ -1,6 +1,8 @@
 # 业务模板与 OCR 模型：体积/合规原因不入库
 模板/
 assets/tesseract/
+# 系统字体子集：许可原因不入库
+assets/fonts/
 
 # 打包产物与本机测试资产
 *.zip
