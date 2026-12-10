@@ -395,7 +395,7 @@
     '🔑': 'key', '✅': 'check', '💡': 'bulb', '💾': 'save', '✏️': 'pencil', '✏': 'pencil',
     '🚪': 'door', '🔻': 'filter', '🩺': 'shield', '❓': 'question', '✨': 'sparkles',
     '📘': 'file', '📗': 'file', '📙': 'file', '📕': 'file', '📃': 'file', '🎵': 'file',
-    '🎬': 'file', '🗜': 'file', '📋': 'file', '🟢': 'dot', '⚙': 'gear',
+    '🎬': 'file', '🗜': 'file', '📋': 'file', '🗂️': 'doc', '🗂': 'doc', '🟢': 'dot', '⚙': 'gear',
     '⚠': 'warning', '⛔': 'ban', '⚡': 'zap', '❌': 'cross', '☑': 'checkbox', '📎': 'clip', '📅': 'calendar', '⭐': 'star'
   };
   var __EMOJI_RE = /([\uD800-\uDBFF][\uDC00-\uDFFF]|[✂✅❓⚙✨🗑🧹📁📂📄📊🔍🔎🖼🔓🔒🔗📚🔢📨🔑💡💾✏🚪🔻🩺📘📗📙📕📃🎵🎬🗜📋🟢⚠⛔⚡❌☑📎📅⭐])️?/g;
@@ -1381,6 +1381,7 @@ table.data-table td.num{text-align:right;font-variant-numeric:tabular-nums}
     <div class="nav-group-title">公文与文档</div>
     <button class="nav-item" data-route="doc"><span class="ico">📝</span><span>公文自动排版</span></button>
     <button class="nav-item" data-route="workpaper"><span class="ico">📁</span><span>审计底稿</span></button>
+    <button class="nav-item" data-route="docpages"><span class="ico">🗂️</span><span>Word批量删页</span></button>
     <div class="nav-group-title">审计表格</div>
     <button class="nav-item" data-route="excel"><span class="ico">📊</span><span>表格清理合并</span></button>
     <button class="nav-item" data-route="split"><span class="ico">✂️</span><span>Excel按列拆分</span></button>
@@ -1404,6 +1405,8 @@ table.data-table td.num{text-align:right;font-variant-numeric:tabular-nums}
     <section class="view" id="view-excel"></section>
     <!-- ===== 视图：审计底稿 ===== -->
     <section class="view" id="view-workpaper"></section>
+    <!-- ===== 视图：Word 批量删页 ===== -->
+    <section class="view" id="view-docpages"></section>
     <!-- ===== 视图：OCR与PDF ===== -->
     <section class="view" id="view-ocr"></section>
     <!-- ===== 视图：PDF/图片 大小与格式 ===== -->
@@ -1555,7 +1558,7 @@ function initFilePicker(el,opts){
 }
 
 /* ---------- 哈希路由 ---------- */
-const ROUTES=['doc','excel','workpaper','ocr','imgpdf','split','xunlock','ffs','bbdoc'];
+const ROUTES=['doc','excel','workpaper','docpages','ocr','imgpdf','split','xunlock','ffs','bbdoc'];
 /* 旧路由兼容：原 Word批量填表(mailmerge) 已并入 审计底稿(workpaper) */
 const ROUTE_ALIAS={mailmerge:'workpaper'};
 function switchRoute(route){
@@ -15288,6 +15291,226 @@ function initImgpdf(){
 window.routeInit=window.routeInit||{};
 window.routeInit.imgpdf={fn:initImgpdf};
 })();
+</script>
+<!-- ################ 模块脚本：Word 批量删页 ################ -->
+<script>
+/* #######################################################################
+ * DP —— Word 批量删页（纯前端、XML 级保真）
+ * 口径：DOCX 不保存固定分页位置，页面由 Word/WPS 排版时生成；本模块按
+ *       文档内的显式分页符（<w:br w:type="page"/>）与分节符（sectPr）切页。
+ * 处理方式：复制源 docx 包，仅移除选中页面对应的段落/表格节点，其余字体、
+ *           样式、表格、图片、页眉页脚原样保留。
+ * 支持规则：① 删每个文件第 2 页；② 删页脚编号为 2 的所有页；
+ *           ③ 删偶数/奇数页；④ 自定义页码（分号隔开，支持区间 5-7）。
+ * ####################################################################### */
+const DP={files:[],infos:[],picker:null};
+
+/* 读取 document.xml.rels：rId → Target */
+function dpRels(zip){
+  const rels={};const rf=zip.file('word/_rels/document.xml.rels');
+  if(rf){
+    const x=rf.async('string');let m;const r=/<Relationship\b[^>]*?\/>/g;
+    while((m=r.exec(x))){const id=/Id="([^"]+)"/.exec(m[0]);const tg=/Target="([^"]+)"/.exec(m[0]);
+      if(id&&tg)rels[id[1]]=tg[1];}
+  }
+  return rels;
+}
+
+/* 从 sectPr 节点里取 footerReference 的 rId 列表 */
+function dpFooterRefs(sectXml){
+  const refs=[];let m;const r=/<w:footerReference\b[^>]*r:id="([^"]+)"/g;
+  while((m=r.exec(sectXml)))refs.push(m[1]);
+  return refs;
+}
+
+/* 解析文档：按显式分页符/分节符切成页面块，返回 pages、breaks、finalSect、bodyOpen */
+function dpSplitPages(docXml,relMap){
+  const bm=/<w:body[^>]*>([\s\S]*?)<\/w:body>/.exec(docXml);
+  const body=bm?bm[1]:docXml;
+  const children=splitElements(body);
+  const pages=[];let cur=[];let section=1;let local=0;let breaks=0;
+  const footerRefsBySec={1:[]};
+  let finalSect='';
+  const bodyOpen=bm?bm[0].slice(0,bm[0].indexOf('>')+1):'<w:body>';
+
+  function closePage(){if(cur.length){local++;pages.push({nodes:cur,section:section,local:local});}cur=[];}
+
+  for(const el of children){
+    if(el.tag==='w:sectPr'){finalSect=el.xml;continue;}
+    if(el.tag==='w:p'){
+      const sectM=/<w:sectPr\b[\s\S]*?<\/w:sectPr>/.exec(el.xml);
+      if(sectM){
+        footerRefsBySec[section]=dpFooterRefs(sectM[0]);
+        cur.push(el.xml);closePage();
+        section++;local=0;footerRefsBySec[section]=[];breaks++;continue;
+      }
+      if(/<w:br\b[^>]*w:type="page"/.test(el.xml)){
+        cur.push(el.xml);closePage();breaks++;continue;
+      }
+      cur.push(el.xml);continue;
+    }
+    cur.push(el.xml);
+  }
+  closePage();
+  pages.forEach((p,i)=>{p.global=i+1});
+  return {pages:pages,breaks:breaks,finalSect:finalSect,bodyOpen:bodyOpen,footerRefsBySec:footerRefsBySec};
+}
+
+/* 读取某节页脚静态文字，判断是否标注页码 2（PAGE 域无静态数字时返回 false） */
+async function dpFooterHas2(zip,relMap,refs){
+  for(const rid of refs){
+    let target=relMap[rid];if(!target)continue;
+    if(target.charAt(0)==='/')target=target.slice(1);else target='word/'+target.replace(/^\.\//,'');
+    const f=zip.file(target);if(!f)continue;
+    const fx=await f.async('string');
+    let txt='';const tRe=/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g;let tm;
+    while((tm=tRe.exec(fx)))txt+=tm[1];
+    txt=decodeXml(txt.replace(/<[^>]+>/g,'')).trim();
+    if(/^\s*2\s*$/.test(txt)||/第\s*2\s*页/.test(txt))return true;
+  }
+  return false;
+}
+
+/* 解析自定义页码：1;3;5-7（支持 ; ； , 逗号和空格分隔，区间用 - – — ~） */
+function dpParseCustom(str){
+  const set=new Set();
+  String(str||'').split(/[;；,，\s]+/).filter(Boolean).forEach(tok=>{
+    const rng=/^(\d+)\s*[-–—~]\s*(\d+)$/.exec(tok);
+    if(rng){let a=+rng[1],b=+rng[2];if(a>b){const t=a;a=b;b=t;}for(let i=a;i<=b;i++)set.add(i);}
+    else if(/^\d+$/.test(tok))set.add(+tok);
+  });
+  return set;
+}
+
+/* 按规则算出待删除页码集合（1 起） */
+function dpSelectSet(info,mode,custom){
+  const n=info.blocks;const set=new Set();
+  if(mode==='second'){if(n>=2)set.add(2);}
+  else if(mode==='footer2'){info.pages.forEach(p=>{if(info.footer2[p.section]||p.local===2)set.add(p.global);});}
+  else if(mode==='even'){for(let i=2;i<=n;i+=2)set.add(i);}
+  else if(mode==='odd'){for(let i=1;i<=n;i+=2)set.add(i);}
+  else if(mode==='custom'){dpParseCustom(custom).forEach(i=>{if(i>=1&&i<=n)set.add(i);});}
+  return set;
+}
+
+async function dpAnalyze(){
+  DP.infos=[];
+  const list=$('#dp-list');
+  if(!DP.files.length){list.innerHTML='<div class="muted">选择文件后，显示每个文件识别到的页数、将被删除的页。</div>';$('#dp-run').disabled=true;$('#dp-txt').textContent='等待选择文件';return;}
+  for(const f of DP.files){
+    const info={file:f,name:f.name,size:f.size,blocks:0,breaks:0,pages:[],deleted:[],status:'ok',note:'',footer2:{}};
+    try{
+      if(/\.(doc|wps)$/i.test(f.name)&&!/docx$/i.test(f.name)){
+        info.status='legacy';info.note='旧二进制格式，请先用 Word/WPS 另存为 .docx';DP.infos.push(info);continue;
+      }
+      const buf=await f.arrayBuffer();
+      const zip=await JSZip.loadAsync(buf);
+      const docFile=zip.file('word/document.xml');
+      if(!docFile)throw new Error('缺少 document.xml，不是标准 docx');
+      const docXml=await docFile.async('string');
+      const relMap=dpRels(zip);
+      const parsed=dpSplitPages(docXml,relMap);
+      info.blocks=parsed.pages.length;info.breaks=parsed.breaks;info.pages=parsed.pages;
+      info.docXml=docXml;info.zip=zip;info.finalSect=parsed.finalSect;info.bodyOpen=parsed.bodyOpen;
+      for(const sec of Object.keys(parsed.footerRefsBySec)){
+        info.footer2[sec]=await dpFooterHas2(zip,relMap,parsed.footerRefsBySec[sec]);
+      }
+    }catch(e){info.status='error';info.note=e&&e.message?e.message:String(e);}
+    DP.infos.push(info);
+  }
+  dpRender();
+}
+
+function dpRender(){
+  const mode=$('#dp-mode').value;const custom=$('#dp-custom').value;
+  const list=$('#dp-list');
+  if(!DP.infos.length){list.innerHTML='<div class="muted">选择文件后，显示每个文件识别到的页数、将被删除的页。</div>';return;}
+  let h='<div class="data-table-wrap"><table class="data-table"><thead><tr><th>文件</th><th>大小</th><th>页数</th><th>将删除</th><th>说明</th></tr></thead><tbody>';
+  DP.infos.forEach(info=>{
+    let del=[];
+    if(info.status==='ok'){const set=dpSelectSet(info,mode,custom);del=[...set].sort((a,b)=>a-b);info.deleted=del;}
+    const badge=info.status==='legacy'?'<span class="tag">跳过</span>':info.status==='error'?'<span class="tag">失败</span>':'<span class="tag">就绪</span>';
+    let note;
+    if(info.status==='ok'){
+      if(info.blocks<=1)note='未检测到分页符，无法定位具体页';
+      else note=del.length?('删除 '+del.length+' 页'):'没有命中的页';
+    }else note=info.note;
+    h+='<tr><td>'+escapeHtml(info.name)+' '+badge+'</td><td>'+fmtSize(info.size)+'</td><td>'+(info.blocks||'—')+'</td><td>'+(del.length?del.map(i=>'P'+i).join('、'):'—')+'</td><td>'+escapeHtml(note)+'</td></tr>';
+  });
+  h+='</tbody></table></div>';
+  list.innerHTML=h;
+  $('#dp-run').disabled=!DP.infos.some(i=>i.status==='ok');
+}
+
+async function dpRun(){
+  const btn=$('#dp-run');btn.disabled=true;
+  const mode=$('#dp-mode').value;const custom=$('#dp-custom').value;
+  const outs=[];const logs=[];let done=0;
+  for(const info of DP.infos){
+    if(info.status!=='ok'){logs.push(info.name+'：'+info.note);done++;continue;}
+    const set=dpSelectSet(info,mode,custom);
+    if(!set.size){logs.push(info.name+'：没有命中的页，未改动');done++;continue;}
+    try{
+      const zip=info.zip;
+      const kept=info.pages.filter(p=>!set.has(p.global));
+      const inner=kept.flatMap(p=>p.nodes.map(x=>{
+        /* 去掉保留页节点里残留的分页符，避免打开后多出空白页 */
+        return /<w:br\b[^>]*w:type="page"/.test(x)?x.replace(/<w:br\b[^>]*w:type="page"[^>]*\/?>\s*/g,''):x;
+      })).join('');
+      const newXml=info.docXml.replace(/<w:body[^>]*>[\s\S]*?<\/w:body>/,info.bodyOpen+inner+info.finalSect+'</w:body>');
+      zip.file('word/document.xml',newXml);
+      const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE'});
+      const base=info.name.replace(/\.docx$/i,'');
+      outs.push({name:base+'_删页.docx',data:blob});
+      logs.push(info.name+'：删除 '+set.size+' 页');
+    }catch(e){logs.push(info.name+'：失败 '+(e&&e.message?e.message:e));}
+    done++;
+    $('#dp-txt').textContent='已处理 '+done+'/'+DP.infos.length;
+  }
+  if(outs.length===1){saveAs(outs[0].data,outs[0].name);toast('完成',logs.join('\n'),'ok');}
+  else if(outs.length>1){await zipAndDownload(outs,'Word删页结果.zip');toast('完成',logs.join('\n'),'ok');}
+  else toast('未导出',logs.join('\n'),'warn');
+  btn.disabled=false;
+}
+
+function initDocpages(){
+  $('#view-docpages').innerHTML=
+    '<div class="page-head"><h2>Word 批量删页</h2>'+
+    '<p>批量选择 .docx，按规则整页删除后导出。<b>保真处理：</b>直接复制源文件、只移除选中页面对应的段落/表格节点，其余字体、样式、表格、图片、页眉页脚原样保留。</p>'+
+    '<p class="muted" style="font-size:12.5px">说明：DOCX 不保存固定分页位置，页面由 Word/WPS 排版时生成；本工具按文档内的<b>显式分页符</b>和<b>分节符</b>切页。未插入分页符的连续文档无法定位“第 N 页”，会在右侧预览中标注。</p></div>'+
+    '<div class="grid-2" style="grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)">'+
+      '<div class="card"><div class="card-hd">第一步：选择文件与删页规则</div><div class="card-bd">'+
+        '<div id="dpPicker"></div>'+
+        '<div class="field"><label>删页方式</label>'+
+          '<select class="input" id="dp-mode">'+
+            '<option value="second">删除每个文件的第 2 页</option>'+
+            '<option value="footer2">删除页脚编号为 2 的所有页</option>'+
+            '<option value="even">删除所有偶数页</option>'+
+            '<option value="odd">删除所有奇数页</option>'+
+            '<option value="custom">自定义页码（分号隔开，支持区间）</option>'+
+          '</select>'+
+        '</div>'+
+        '<div class="field" id="dp-custom-wrap" style="display:none"><label>页码列表（示例：1;3;5-7）</label>'+
+          '<input class="input" id="dp-custom" placeholder="1;3;5-7"></div>'+
+        '<div class="sp-fallback">.doc / 旧 .wps 为二进制格式，无法做 XML 级删页：请先用 Word/WPS 另存为 .docx 再处理。</div>'+
+        '<button class="btn btn-red" id="dp-run" disabled>🗑 批量删页并下载</button>'+
+        '<div class="progress-txt" id="dp-txt">等待选择文件</div>'+
+      '</div></div>'+
+      '<div class="card"><div class="card-hd">第二步：逐文件预览</div><div class="card-bd">'+
+        '<div id="dp-list" class="muted">选择文件后，显示每个文件识别到的页数、将被删除的页。</div>'+
+      '</div></div>'+
+    '</div>';
+
+  const picker=initFilePicker($('#dpPicker'),{accept:'.docx,.doc,.wps',multiple:true,emptyHint:'选择一个或多个 Word 文档（.docx）'});
+  DP.picker=picker;
+  picker.onChange=async files=>{DP.files=files;await dpAnalyze();};
+  $('#dp-mode').onchange=()=>{$('#dp-custom-wrap').style.display=$('#dp-mode').value==='custom'?'':'none';dpRender();};
+  $('#dp-custom').oninput=dpRender;
+  $('#dp-run').onclick=dpRun;
+  registerCleanup(()=>{picker.clear();DP.files=[];DP.infos=[];});
+}
+
+window.routeInit.docpages={fn:initDocpages};
 </script>
 </body>
 </html>
