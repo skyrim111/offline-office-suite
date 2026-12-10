@@ -8,6 +8,7 @@ setlocal
 set "DIR=%~dp0"
 set "PS1=%DIR%layout-engine-helper.ps1"
 if not exist "%PS1%" set "PS1=%DIR%≈≈∞Ê“˝«Ê÷˙ ÷.ps1"
+if not exist "%PS1%" for %%f in ("%DIR%*.ps1") do set "PS1=%%~ff"
 if not exist "%PS1%" (
   echo helper script not found: %DIR%
   pause

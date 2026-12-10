@@ -15311,10 +15311,13 @@ window.routeInit.imgpdf={fn:initImgpdf};
  *       页面设置，任一处不符即报错且不保存。
  * 规则：自定义页码（分号隔开，可写区间）、偶数页、奇数页、页脚编号为 2 的页。
  * 旧格式：.doc / .wps 由脚本先另存为 .docx 再处理。
- * 注入：需要先手动启动「排版引擎助手.bat」（只监听 127.0.0.1）。
+ * 注入：需要先启动「排版引擎助手」（页面内可一键生成单文件启动器，双击即可拉起；
+ *       助手只监听 127.0.0.1，不外联，空闲 30 分钟自动退出）。
  * ####################################################################### */
 const DP={files:[],results:[],picker:null,lang:'vba',helper:{ok:false,engine:'',checked:false}};
 const DP_HELPER='http://127.0.0.1:47628';
+/* 助手脚本（排版引擎助手.ps1）的 gzip+base64，由注入脚本在构建时写入，单文件启动器用 */
+const DP_HELPER_B64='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';
 const DP_CODE_TXT={
   OK:'成功',
   SECT:'含分节符，删除会改变后续版式，已跳过',
@@ -16107,6 +16110,114 @@ function dpCode(){
   return DP.lang==='vba'?dpVbaCode(mode,spec):dpJsCode(mode,spec);
 }
 
+/* ---------- 单文件启动器（页面内生成，双击即可拉起助手） ----------
+ * 浏览器沙箱不能直接启动本机程序，所以由页面把助手脚本打包成一个自解压 .bat：
+ *   1) 页面内嵌助手脚本的 gzip+base64；
+ *   2) 生成的 .bat 先把负载写到 %TEMP%，再写出一个解包 .ps1 并用 -File 运行；
+ *   3) 全 ASCII + CRLF 换行（cmd 必须 CRLF，否则每行首字符会被吃掉）。
+ * 注意：解包脚本必须用 -File 运行，不能塞进 -Command —— 命令行里出现空括号
+ *       （如 $sr.ReadToEnd()）时 PowerShell 会把整条命令吞掉、静默退出。
+ * 这样运行包里即使没有 .ps1/.bat，也只需要双击一次。 */
+function dpLauncherText(){
+  const b64=String(DP_HELPER_B64||'').replace(/\s+/g,'');
+  const L=[];
+  L.push('@echo off');
+  L.push('rem ============================================================================');
+  L.push('rem  Offline Office Suite - layout engine helper (single-file launcher)');
+  L.push('rem  Generated by the page. Double-click to start the helper.');
+  L.push('rem  Listens on 127.0.0.1:47628 only, no outbound network, idle auto-exit.');
+  L.push('rem  Keep this window open while using the "Word batch page delete" module.');
+  L.push('rem ============================================================================');
+  L.push('setlocal');
+  L.push('set "B64=%TEMP%\\oss_helper_%RANDOM%%RANDOM%.b64"');
+  L.push('set "OSS_UNPACK=%TEMP%\\oss_unpack_%RANDOM%%RANDOM%.ps1"');
+  L.push('set "OSS_PS1=%TEMP%\\oss_layout_helper_%RANDOM%%RANDOM%.ps1"');
+  const CH=1000;
+  for(let i=0;i<b64.length;i+=CH){
+    L.push('echo '+b64.slice(i,i+CH)+(i===0?'>':'>>')+' "%B64%"');
+  }
+  const UNPACK=[
+    "$ErrorActionPreference='Stop'",
+    '$t=[IO.File]::ReadAllText($env:B64)',
+    "$b=[Convert]::FromBase64String(($t -replace '\\s',''))",
+    '$ms=New-Object IO.MemoryStream(,$b)',
+    '$gz=New-Object IO.Compression.GZipStream($ms,[IO.Compression.CompressionMode]::Decompress)',
+    '$sr=New-Object IO.StreamReader($gz,[Text.Encoding]::UTF8)',
+    '$code=$sr.ReadToEnd()',
+    '$sr.Dispose()',
+    '[IO.File]::WriteAllText($env:OSS_PS1,$code,(New-Object Text.UTF8Encoding $true))',
+    'Remove-Item $env:B64 -Force'
+  ];
+  UNPACK.forEach((s,i)=>{L.push('echo '+s+(i===0?'>':'>>')+' "%OSS_UNPACK%"');});
+  L.push('powershell -NoProfile -ExecutionPolicy Bypass -File "%OSS_UNPACK%"');
+  L.push('del "%OSS_UNPACK%" >nul 2>&1');
+  L.push('if not exist "%OSS_PS1%" (');
+  L.push('  echo failed to unpack the helper script.');
+  L.push('  pause');
+  L.push('  exit /b 1');
+  L.push(')');
+  L.push('powershell -NoProfile -ExecutionPolicy Bypass -File "%OSS_PS1%"');
+  L.push('del "%OSS_PS1%" >nul 2>&1');
+  L.push('echo.');
+  L.push('echo helper stopped.');
+  L.push('pause');
+  return L.join('\r\n')+'\r\n';
+}
+
+function dpDownloadLauncher(){
+  if(!DP_HELPER_B64||String(DP_HELPER_B64).length<100){
+    toast('启动器不可用','未内置助手脚本，请用运行包里的 排版引擎助手.bat','warn');return;
+  }
+  const txt=dpLauncherText();
+  const u8=new TextEncoder().encode(txt);
+  saveAs(new Blob([u8],{type:'application/octet-stream'}),'排版引擎助手-一键启动.bat');
+  const el=$('#dp-launch-txt');
+  if(el)el.innerHTML='已下载 <b>排版引擎助手-一键启动.bat</b>：请到下载目录<b>双击它</b>（窗口保持打开，关闭即停），本页面会自动检测助手是否上线。';
+  toast('已下载启动器','双击下载目录里的 排版引擎助手-一键启动.bat 即可启动引擎','ok');
+  dpWatch();
+}
+
+function dpCopyCmd(){
+  const cmd='powershell -NoProfile -ExecutionPolicy Bypass -File "排版引擎助手.ps1"';
+  let ok=false;
+  try{
+    const ta=document.createElement('textarea');
+    ta.value=cmd;ta.style.position='fixed';ta.style.left='-9999px';
+    document.body.appendChild(ta);ta.select();
+    ok=document.execCommand('copy');
+    document.body.removeChild(ta);
+  }catch(e){ok=false;}
+  if(!ok&&navigator.clipboard){
+    navigator.clipboard.writeText(cmd).then(()=>toast('已复制','启动命令已复制到剪贴板','ok'),
+      ()=>toast('复制失败','请手动输入命令','warn'));
+    return;
+  }
+  const el=$('#dp-launch-txt');
+  if(el)el.innerHTML='启动命令：<code>powershell -NoProfile -ExecutionPolicy Bypass -File "排版引擎助手.ps1"</code><br>在运行包目录里打开命令行粘贴执行即可（按住 Shift 右键空白处 → 在此处打开命令行）。';
+  toast(ok?'已复制':'复制失败',ok?'启动命令已复制到剪贴板':'请手动输入命令',ok?'ok':'warn');
+}
+
+/* 下载启动器后自动轮询，等助手上线就提示（最多约 90 秒） */
+let dpWatchTimer=null,dpWatchLeft=0;
+function dpWatch(){
+  if(dpWatchTimer){clearInterval(dpWatchTimer);dpWatchTimer=null;}
+  dpWatchLeft=45;
+  const el=$('#dp-launch-txt');
+  dpWatchTimer=setInterval(async()=>{
+    if(dpWatchLeft--<=0){
+      clearInterval(dpWatchTimer);dpWatchTimer=null;
+      if(el)el.innerHTML='仍未检测到助手。若黑窗口已打开，请确认没有被安全软件拦截；也可手动点「检测助手」重试。';
+      return;
+    }
+    const ok=await dpPing(true);
+    if(ok){
+      clearInterval(dpWatchTimer);dpWatchTimer=null;
+      if(el)el.innerHTML='<b>助手已上线</b>，可以选文件后点「一键注入并运行」了。';
+      toast('助手已就绪','排版引擎助手已上线','ok');
+    }
+  },2000);
+}
+
 /* ---------- 助手探测与调用 ---------- */
 function dpFetch(url,opt,timeoutMs){
   const ctl=typeof AbortController!=='undefined'?new AbortController():null;
@@ -16136,9 +16247,9 @@ async function dpPing(silent){
         }
       }
       el.innerHTML=s;
-    }else{
+    }else if(!silent){
       el.className='dp-helper off';
-      el.innerHTML='未检测到排版引擎助手。<b>一键注入</b>需要先双击运行包内的 <b>排版引擎助手.bat</b>；不启动也可以生成脚本，复制到 Word / WPS 的宏编辑器里运行。';
+      el.innerHTML='未检测到排版引擎助手。<b>一键注入</b>需要先启动引擎：点下方<b>「下载一键启动器」</b>，双击下载的文件即可（窗口保持打开）；不启动也可以生成脚本，复制到 Word / WPS 的宏编辑器里运行。';
     }
   }
   const b=$('#dp-inject');
@@ -16169,7 +16280,7 @@ async function dpInjectRun(){
   const ready=await dpPing();
   if(!ready){
     if(txt)txt.textContent='助手未启动，未做任何处理';
-    toast('助手未启动','请先双击运行包内的 排版引擎助手.bat，再点一键注入并运行','warn');
+    toast('助手未启动','请先点「下载一键启动器」并双击它，再点一键注入并运行','warn');
     return;
   }
   const code=dpCode();
@@ -16301,7 +16412,16 @@ function initDocpages(){
     '<div class="page-head"><h2>Word 批量删页</h2>'+
     '<p>按 <b>Word / WPS 真实排版</b>定位页面并整页删除。程序不读取渲染结果再改文档，而是<b>生成一段 VBA / JS 脚本</b>交给 Word / WPS 自己执行；可选「一键注入并运行」。</p>'+
     '<p class="muted" style="font-size:12.5px">脚本只在副本上操作，<b>绝不改动源文件</b>；删除后重新分页逐页比对文字与页面设置，任一处不符即报错且不保存。.doc / .wps 由脚本先另存为 .docx 再处理。含分节符或页边界落在表格内的页会被跳过并提示。</p></div>'+
-    '<div class="dp-helper off" id="dp-helper">尚未检测排版引擎助手。点「检测助手」确认；<b>一键注入</b>需要先双击运行包内的 <b>排版引擎助手.bat</b>。不启动助手也可以生成脚本，复制到 Word / WPS 的宏编辑器里运行。</div>'+
+    '<div class="dp-helper off" id="dp-helper">尚未检测排版引擎助手。<b>一键注入</b>需要先启动引擎（见下方「排版引擎助手」）；不启动助手也可以生成脚本，复制到 Word / WPS 的宏编辑器里运行。</div>'+
+    '<div class="card" style="margin-bottom:14px"><div class="card-hd">排版引擎助手（本机 Word / WPS 驱动）</div><div class="card-bd">'+
+      '<p class="muted" style="font-size:12.5px;margin:0 0 8px">浏览器出于安全限制不能直接启动本机程序，所以引擎需要<b>启动一次</b>：点「下载一键启动器」得到一个单文件 <b>.bat</b>，到下载目录<b>双击它</b>即可（黑窗口保持打开，关闭即停；只监听 127.0.0.1，不联网，空闲 30 分钟自动退出）。运行包里已带 <b>排版引擎助手.bat</b> 时，直接双击它也一样。若被安全软件拦截，选择「仍然运行」。</p>'+
+      '<div class="btn-row">'+
+        '<button class="btn" id="dp-launcher">下载一键启动器（单文件 .bat）</button>'+
+        '<button class="btn" id="dp-copycmd">复制启动命令</button>'+
+        '<button class="btn" id="dp-ping">检测助手</button>'+
+      '</div>'+
+      '<div class="progress-txt" id="dp-launch-txt">启动器已内置助手脚本，运行包里即使没有 .ps1 也能用。</div>'+
+    '</div></div>'+
     '<div class="grid-2" style="grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)">'+
       '<div class="card"><div class="card-hd">第一步：规则与脚本</div><div class="card-bd">'+
         '<div class="field"><label>删页规则</label>'+
@@ -16327,12 +16447,11 @@ function initDocpages(){
           '<button class="btn" id="dp-dl">下载脚本文件</button>'+
         '</div>'+
         '<div class="btn-row">'+
-          '<button class="btn" id="dp-ping">检测助手</button>'+
           '<button class="btn btn-red" id="dp-inject" disabled>一键注入并运行</button>'+
         '</div>'+
         '<label class="dp-opt"><input type="checkbox" id="dp-trust"> 注入时临时开启「信任对 VBA 工程对象模型的访问」（仅 Microsoft Word；仅本次，运行完自动还原为原值）</label>'+
         '<div class="progress-txt" id="dp-txt">选择文件后可一键注入运行；不选文件也可生成脚本自行运行。</div>'+
-        '<div class="sp-fallback">一键注入需要先双击运行包内的「排版引擎助手.bat」（只监听 127.0.0.1，空闲 30 分钟自动退出）。不启动助手时，可把生成的脚本复制到 Word 的「宏」或 WPS 的「JS 宏」里运行，脚本会自动弹出文件选择框。</div>'+
+        '<div class="sp-fallback">一键注入需要引擎已启动（上方「排版引擎助手」）。不启动助手时，可把生成的脚本复制到 Word 的「宏」或 WPS 的「JS 宏」里运行，脚本会自动弹出文件选择框。</div>'+
       '</div></div>'+
       '<div class="card"><div class="card-hd">第二步：脚本内容 <span class="muted" id="dp-code-cnt"></span></div><div class="card-bd">'+
         '<textarea class="input" id="dp-code" readonly style="width:100%;height:420px;font-family:Consolas,Menlo,monospace;font-size:12px;white-space:pre;overflow:auto"></textarea>'+
@@ -16351,9 +16470,11 @@ function initDocpages(){
   $('#dp-gen').onclick=()=>{dpRenderCode();toast('已生成','脚本已按当前规则更新','ok');};
   $('#dp-copy').onclick=dpCopyCode;
   $('#dp-dl').onclick=dpDownloadCode;
+  $('#dp-launcher').onclick=dpDownloadLauncher;
+  $('#dp-copycmd').onclick=dpCopyCmd;
   $('#dp-ping').onclick=()=>dpPing();
   $('#dp-inject').onclick=dpInjectRun;
-  registerCleanup(()=>{picker.clear();DP.files=[];DP.results=[];});
+  registerCleanup(()=>{picker.clear();DP.files=[];DP.results=[];if(dpWatchTimer){clearInterval(dpWatchTimer);dpWatchTimer=null;}});
   dpRenderCode();
   dpRenderResults();
 }
