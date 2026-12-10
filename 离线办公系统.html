@@ -15304,20 +15304,21 @@ window.routeInit.imgpdf={fn:initImgpdf};
 </style>
 <script>
 /* #######################################################################
- * DP —— Word 批量删页（生成脚本 + 可选注入运行）
- * 口径：不再由页面读取渲染结果再改文档，而是生成一段 VBA / JS 脚本，
- *       交给本机 Word / WPS 自己按真实排版分页、整页删除。
- * 安全：脚本只在副本上操作，绝不改动源文件；删除后重新分页逐页比对文字与
+ * DP —— Word 批量删页（内置 Python 引擎，直接驱动本机 Word / WPS）
+ * 口径：不再生成 VBA / JS，页面把删页引擎（Python）gzip+base64 内嵌，
+ *       一键生成单文件启动器，双击后由 Python 用 COM 驱动 Word / WPS，
+ *       按真实排版分页、整页删除。
+ * 安全：引擎只在副本上操作，绝不改动源文件；删除后重新分页逐页比对文字与
  *       页面设置，任一处不符即报错且不保存。
  * 规则：自定义页码（分号隔开，可写区间）、偶数页、奇数页、页脚编号为 2 的页。
- * 旧格式：.doc / .wps 由脚本先另存为 .docx 再处理。
- * 注入：需要先启动「排版引擎助手」（页面内可一键生成单文件启动器，双击即可拉起；
- *       助手只监听 127.0.0.1，不外联，空闲 30 分钟自动退出）。
+ * 旧格式：.doc / .wps 由引擎先另存为 .docx 再处理。
+ * 引擎：只监听 127.0.0.1，不外联，空闲 30 分钟自动退出；启动器运行完
+ *       自动删除临时解出的 .py，本机不留脚本文件。
  * ####################################################################### */
-const DP={files:[],results:[],picker:null,lang:'vba',helper:{ok:false,engine:'',checked:false}};
+const DP={files:[],results:[],picker:null,helper:{ok:false,engine:'',checked:false}};
 const DP_HELPER='http://127.0.0.1:47628';
-/* 助手脚本（排版引擎助手.ps1）的 gzip+base64，由注入脚本在构建时写入，单文件启动器用 */
-const DP_HELPER_B64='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';
+/* 删页引擎（Python）的 gzip+base64，由注入脚本在构建时写入，单文件启动器用 */
+const DP_HELPER_B64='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';
 const DP_CODE_TXT={
   OK:'成功',
   SECT:'含分节符，删除会改变后续版式，已跳过',
@@ -15330,15 +15331,6 @@ const DP_CODE_TXT={
   SAVE_FAIL:'保存失败',
   DELETE_FAIL:'删除失败',
   ERR:'运行出错'
-};
-const DP_HELPER_TXT={
-  no_engine:'未检测到本机 Word 或 WPS',
-  no_vba_trust:'未开启「信任对 VBA 工程对象模型的访问」，无法注入宏',
-  no_word:'只有 Microsoft Word 支持临时开启信任，WPS 请手动在「工具 → 选项 → 宏安全性」里开启，或改用复制脚本的方式运行',
-  word_stale:'Word 正在运行，信任设置要关闭 Word 后才生效：请先关闭所有 Word 窗口，再点一次「一键注入并运行」',
-  run_failed:'宏注入成功但运行失败（若 Word 正在打开文档，请先关闭后重试）',
-  exception:'助手内部出错',
-  forbidden:'助手拒绝了本次调用'
 };
 
 /* ---------- 编码工具 ---------- */
@@ -15363,841 +15355,83 @@ function dpB64U8(b64){
   return u8;
 }
 
-/* ---------- VBA 脚本模板（全 ASCII，避免宏编辑器编码问题） ---------- */
-function dpVbaCode(mode,spec){
-  const t=[
-'Option Explicit',
-'',
-"' ===== Offline Office Suite : Word batch page delete (VBA) =====",
-"' Rule  : OSS_MODE = custom | even | odd | footer2",
-"'         OSS_PAGES = page list, separated by ';', ranges allowed, e.g. 2;4-6",
-"' Safe  : the source file is never modified, everything happens on a temp copy.",
-"' Check : after deletion the document is re-paginated and every kept page is",
-"'         compared with the source page (text + page setup). On any mismatch",
-"'         nothing is saved and the result is FAIL.",
-'Public Const OSS_MODE As String = "@@MODE@@"',
-'Public Const OSS_PAGES As String = "@@SPEC@@"',
-'',
-'Public Sub OSS_PickAndRun()',
-'    Dim fd As Object, i As Long, log As String, src As String',
-'    On Error Resume Next',
-'    Set fd = Application.FileDialog(3)',
-'    If fd Is Nothing Then',
-'        MsgBox "FileDialog is not available in this host.", 16',
-'        Exit Sub',
-'    End If',
-'    On Error GoTo 0',
-'    fd.AllowMultiSelect = True',
-'    fd.Filters.Clear',
-'    fd.Filters.Add "Word documents", "*.docx;*.doc;*.wps"',
-'    If fd.Show <> -1 Then Exit Sub',
-'    For i = 1 To fd.SelectedItems.Count',
-'        src = fd.SelectedItems(i)',
-'        log = log & OSS_DeletePages(src, OSS_OutPath(src), OSS_MODE, OSS_PAGES, "") & vbCrLf',
-'    Next',
-'    MsgBox log, 64, "Word page delete"',
-'End Sub',
-'',
-'Public Function OSS_OutPath(ByVal src As String) As String',
-'    Dim p As Long',
-'    p = InStrRev(src, ".")',
-'    If p > 0 Then',
-'        OSS_OutPath = Left$(src, p - 1) & "_del.docx"',
-'    Else',
-'        OSS_OutPath = src & "_del.docx"',
-'    End If',
-'End Function',
-'',
-'Public Function OSS_DeletePages(ByVal srcPath As String, ByVal outPath As String, _',
-'                                 ByVal mode As String, ByVal spec As String, _',
-'                                 ByVal resultPath As String) As String',
-'    Dim app As Object, doc As Object, fso As Object',
-'    Dim tmpDir As String, tmpFile As String, convPath As String, ext As String',
-'    Dim pc As Long, i As Long, s As Long, e As Long, cend As Long',
-'    Dim st() As Long, tx() As String, sect() As Boolean, tblb() As Boolean',
-'    Dim fHasPage() As Boolean, fText() As String, adj() As Long',
-'    Dim setup() As String, sc As Long',
-'    Dim want As Object, del As Object, skp As Object',
-'    Dim k As Variant, n As Long, arr() As Long, idx As Long, p As Long',
-'    Dim pc2 As Long, expect As Long, ok As Boolean, code As String, msg As String',
-'    Dim keptIdx As Long, st2() As Long, cend2 As Long',
-'    Dim lines As String, skipTxt As String',
-'',
-'    On Error GoTo Fail',
-'    Set app = Application',
-'    Set fso = CreateObject("Scripting.FileSystemObject")',
-'    If Not fso.FileExists(srcPath) Then',
-'        OSS_WriteResult resultPath, "RESULT=FAIL" & vbCrLf & "CODE=OPEN_FAIL" & vbCrLf & "MSG=source not found"',
-'        OSS_DeletePages = "FAIL|OPEN_FAIL|source not found"',
-'        Exit Function',
-'    End If',
-'',
-'    tmpDir = fso.BuildPath(Environ$("TEMP"), "oss_dp_" & Format$(Now, "yyyymmddhhnnss") & "_" & Int(Rnd * 100000))',
-'    fso.CreateFolder tmpDir',
-'    ext = LCase$(fso.GetExtensionName(srcPath))',
-'    tmpFile = fso.BuildPath(tmpDir, "work." & ext)',
-'    fso.CopyFile srcPath, tmpFile, True',
-'',
-'    Set doc = app.Documents.Open(tmpFile, False, False, False)',
-'    If doc.ProtectionType <> -1 Then',
-'        doc.Close 0',
-'        Set doc = Nothing',
-'        OSS_WriteResult resultPath, "RESULT=FAIL" & vbCrLf & "CODE=PROTECT" & vbCrLf & "MSG=document is protected"',
-'        OSS_DeletePages = "FAIL|PROTECT|document is protected"',
-'        GoTo Cleanup',
-'    End If',
-'    If ext <> "docx" Then',
-'        convPath = fso.BuildPath(tmpDir, "converted.docx")',
-'        OSS_SaveAs doc, convPath, 16',
-'    End If',
-'',
-'    doc.Repaginate',
-'    pc = doc.ComputeStatistics(2)',
-'    If pc < 1 Then pc = 1',
-'    ReDim st(1 To pc): ReDim tx(1 To pc): ReDim sect(1 To pc): ReDim tblb(1 To pc)',
-'    ReDim fHasPage(1 To pc): ReDim fText(1 To pc): ReDim adj(1 To pc)',
-'    For i = 1 To pc',
-'        st(i) = doc.GoTo(1, 1, i).Start',
-'    Next',
-'    cend = doc.Content.End',
-'    For i = 1 To pc',
-'        s = st(i)',
-'        If i < pc Then e = st(i + 1) Else e = cend - 1',
-'        If e < s Then e = s',
-'        tx(i) = OSS_Norm(doc.Range(s, e).Text)',
-'        adj(i) = doc.Range(s, s).Information(1)',
-'        sect(i) = OSS_HasSectBreak(doc, s, e)',
-'        tblb(i) = OSS_BoundaryInTable(doc, s, e)',
-'        fText(i) = OSS_FooterText(doc, s)',
-'        fHasPage(i) = OSS_FooterHasPageField(doc, s)',
-'    Next',
-'',
-'    sc = doc.Sections.Count',
-'    ReDim setup(1 To sc)',
-'    For i = 1 To sc',
-'        setup(i) = OSS_SetupKey(doc.Sections(i))',
-'    Next',
-'',
-'    Set want = OSS_WantPages(mode, spec, pc, fHasPage, fText, adj)',
-'    Set del = CreateObject("Scripting.Dictionary")',
-'    Set skp = CreateObject("Scripting.Dictionary")',
-'    For Each k In want.Keys',
-'        If sect(CLng(k)) Then',
-'            skp(CLng(k)) = "SECT"',
-'        ElseIf tblb(CLng(k)) Then',
-'            skp(CLng(k)) = "TABLE"',
-'        Else',
-'            del(CLng(k)) = True',
-'        End If',
-'    Next',
-'',
-'    n = del.Count',
-'    If n > 0 Then',
-'        ReDim arr(1 To n)',
-'        idx = 0',
-'        For Each k In del.Keys',
-'            idx = idx + 1',
-'            arr(idx) = CLng(k)',
-'        Next',
-'        OSS_SortDesc arr',
-'        For idx = 1 To n',
-'            p = arr(idx)',
-'            s = st(p)',
-'            If p < pc Then e = st(p + 1) Else e = cend - 1',
-'            If e < s Then e = s',
-'            doc.Range(s, e).Delete',
-'        Next',
-'    End If',
-'',
-'    ok = True',
-'    code = "OK"',
-'    msg = ""',
-'    doc.Repaginate',
-'    pc2 = doc.ComputeStatistics(2)',
-'    expect = pc - n',
-'    If pc2 <> expect Then',
-'        ok = False',
-'        code = "VERIFY_PAGES"',
-'        msg = "expected " & expect & " pages, got " & pc2',
-'    End If',
-'',
-'    If ok Then',
-'        ReDim st2(1 To pc2)',
-'        For i = 1 To pc2',
-'            st2(i) = doc.GoTo(1, 1, i).Start',
-'        Next',
-'        cend2 = doc.Content.End',
-'        keptIdx = 0',
-'        For i = 1 To pc',
-'            If Not del.Exists(i) Then',
-'                keptIdx = keptIdx + 1',
-'                If keptIdx <= pc2 Then',
-'                    s = st2(keptIdx)',
-'                    If keptIdx < pc2 Then e = st2(keptIdx + 1) Else e = cend2 - 1',
-'                    If e < s Then e = s',
-'                    If OSS_Norm(doc.Range(s, e).Text) <> tx(i) Then',
-'                        ok = False',
-'                        code = "VERIFY_TEXT"',
-'                        msg = "source page " & i & " differs from output page " & keptIdx',
-'                        Exit For',
-'                    End If',
-'                End If',
-'            End If',
-'        Next',
-'    End If',
-'',
-'    If ok Then',
-'        If doc.Sections.Count <> sc Then',
-'            ok = False',
-'            code = "VERIFY_SETUP"',
-'            msg = "section count changed " & sc & " -> " & doc.Sections.Count',
-'        Else',
-'            For i = 1 To sc',
-'                If OSS_SetupKey(doc.Sections(i)) <> setup(i) Then',
-'                    ok = False',
-'                    code = "VERIFY_SETUP"',
-'                    msg = "page setup of section " & i & " changed"',
-'                    Exit For',
-'                End If',
-'            Next',
-'        End If',
-'    End If',
-'',
-'    If ok Then',
-'        OSS_SaveAs doc, outPath, 16',
-'        If Not fso.FileExists(outPath) Then',
-'            ok = False',
-'            code = "SAVE_FAIL"',
-'            msg = "output file was not created"',
-'        End If',
-'    End If',
-'',
-'    doc.Close 0',
-'    Set doc = Nothing',
-'',
-'    skipTxt = ""',
-'    For Each k In skp.Keys',
-'        If Len(skipTxt) > 0 Then skipTxt = skipTxt & ";"',
-'        skipTxt = skipTxt & CStr(k) & ":" & CStr(skp(k))',
-'    Next',
-'',
-'    lines = "RESULT=" & IIf(ok, "OK", "FAIL")',
-'    lines = lines & vbCrLf & "CODE=" & code',
-'    lines = lines & vbCrLf & "MSG=" & msg',
-'    lines = lines & vbCrLf & "PAGES=" & pc',
-'    lines = lines & vbCrLf & "DELETED=" & OSS_JoinKeys(del)',
-'    lines = lines & vbCrLf & "SKIPPED=" & skipTxt',
-'    lines = lines & vbCrLf & "OUT=" & outPath',
-'    OSS_WriteResult resultPath, lines',
-'    OSS_DeletePages = IIf(ok, "OK", "FAIL") & "|" & code & "|pages=" & pc & "|deleted=" & n & "|" & outPath',
-'',
-'Cleanup:',
-'    On Error Resume Next',
-'    If Not (doc Is Nothing) Then doc.Close 0',
-'    If Len(tmpDir) > 0 Then fso.DeleteFolder tmpDir, True',
-'    On Error GoTo 0',
-'    Exit Function',
-'',
-'Fail:',
-'    code = "ERR"',
-'    msg = Err.Description',
-'    On Error Resume Next',
-'    If Not (doc Is Nothing) Then doc.Close 0',
-'    If Len(tmpDir) > 0 Then fso.DeleteFolder tmpDir, True',
-'    On Error GoTo 0',
-'    OSS_WriteResult resultPath, "RESULT=FAIL" & vbCrLf & "CODE=" & code & vbCrLf & "MSG=" & msg',
-'    OSS_DeletePages = "FAIL|" & code & "|" & msg',
-'End Function',
-'',
-'Private Function OSS_Norm(ByVal s As String) As String',
-'    s = Replace(s, vbCr, "")',
-'    s = Replace(s, vbLf, "")',
-'    s = Replace(s, Chr$(12), "")',
-'    s = Replace(s, Chr$(7), "")',
-'    s = Replace(s, Chr$(11), "")',
-'    s = Replace(s, vbTab, "")',
-'    s = Replace(s, " ", "")',
-'    s = Replace(s, ChrW$(160), "")',
-'    OSS_Norm = s',
-'End Function',
-'',
-'Private Function OSS_ToLong(ByVal s As String) As Long',
-'    On Error Resume Next',
-'    OSS_ToLong = CLng(Trim$(s))',
-'    If Err.Number <> 0 Then',
-'        Err.Clear',
-'        OSS_ToLong = 0',
-'    End If',
-'    On Error GoTo 0',
-'End Function',
-'',
-'Private Function OSS_HasSectBreak(ByVal doc As Object, ByVal s As Long, ByVal e As Long) As Boolean',
-'    Dim i As Long, se As Long',
-'    OSS_HasSectBreak = False',
-'    For i = 1 To doc.Sections.Count - 1',
-'        se = doc.Sections(i).Range.End',
-'        If se > s And se <= e Then',
-'            OSS_HasSectBreak = True',
-'            Exit Function',
-'        End If',
-'    Next',
-'End Function',
-'',
-'Private Function OSS_BoundaryInTable(ByVal doc As Object, ByVal s As Long, ByVal e As Long) As Boolean',
-'    Dim r As Object, t As Object',
-'    OSS_BoundaryInTable = False',
-'    If e <= s Then Exit Function',
-'    On Error Resume Next',
-'    Set r = doc.Range(s, s)',
-'    If r.Information(12) Then',
-'        Set t = r.Tables(1)',
-'        If Not (t Is Nothing) Then',
-'            If t.Range.Start < s Or t.Range.End > e Then',
-'                OSS_BoundaryInTable = True',
-'                On Error GoTo 0',
-'                Exit Function',
-'            End If',
-'        End If',
-'    End If',
-'    Set r = doc.Range(e - 1, e - 1)',
-'    If r.Information(12) Then',
-'        Set t = r.Tables(1)',
-'        If Not (t Is Nothing) Then',
-'            If t.Range.Start < s Or t.Range.End > e Then OSS_BoundaryInTable = True',
-'        End If',
-'    End If',
-'    On Error GoTo 0',
-'End Function',
-'',
-'Private Function OSS_SectionIndex(ByVal doc As Object, ByVal pos As Long) As Long',
-'    OSS_SectionIndex = doc.Range(pos, pos).Information(2)',
-'End Function',
-'',
-'Private Function OSS_FooterText(ByVal doc As Object, ByVal pos As Long) As String',
-'    Dim si As Long, i As Long, t As String',
-'    si = OSS_SectionIndex(doc, pos)',
-'    t = ""',
-'    On Error Resume Next',
-'    For i = 1 To 3',
-'        If doc.Sections(si).Footers(i).Exists Then t = t & doc.Sections(si).Footers(i).Range.Text',
-'    Next',
-'    On Error GoTo 0',
-'    OSS_FooterText = OSS_Norm(t)',
-'End Function',
-'',
-'Private Function OSS_FooterHasPageField(ByVal doc As Object, ByVal pos As Long) As Boolean',
-'    Dim si As Long, i As Long, f As Object',
-'    si = OSS_SectionIndex(doc, pos)',
-'    OSS_FooterHasPageField = False',
-'    On Error Resume Next',
-'    For i = 1 To 3',
-'        If doc.Sections(si).Footers(i).Exists Then',
-'            For Each f In doc.Sections(si).Footers(i).Range.Fields',
-'                If f.Type = 33 Then OSS_FooterHasPageField = True',
-'            Next',
-'        End If',
-'    Next',
-'    On Error GoTo 0',
-'End Function',
-'',
-'Private Function OSS_SetupKey(ByVal sec As Object) As String',
-'    Dim ps As Object',
-'    Set ps = sec.PageSetup',
-'    OSS_SetupKey = Round(ps.PageWidth, 1) & "|" & Round(ps.PageHeight, 1) & "|" & _',
-'                   Round(ps.TopMargin, 1) & "|" & Round(ps.BottomMargin, 1) & "|" & _',
-'                   Round(ps.LeftMargin, 1) & "|" & Round(ps.RightMargin, 1) & "|" & _',
-'                   CStr(ps.Orientation) & "|" & Round(ps.HeaderDistance, 1) & "|" & _',
-'                   Round(ps.FooterDistance, 1)',
-'End Function',
-'',
-'Private Function OSS_WantPages(ByVal mode As String, ByVal spec As String, ByVal pc As Long, _',
-'                               ByRef fHasPage() As Boolean, ByRef fText() As String, ByRef adj() As Long) As Object',
-'    Dim d As Object, i As Long, j As Long, a As Long, b As Long, sep As String',
-'    Dim parts() As String, p As Variant',
-'    Set d = CreateObject("Scripting.Dictionary")',
-'    Select Case LCase$(mode)',
-'        Case "even"',
-'            For i = 2 To pc Step 2',
-'                d(i) = True',
-'            Next',
-'        Case "odd"',
-'            For i = 1 To pc Step 2',
-'                d(i) = True',
-'            Next',
-'        Case "footer2"',
-'            For i = 1 To pc',
-'                If fHasPage(i) Then',
-'                    If adj(i) = 2 Then d(i) = True',
-'                Else',
-'                    If InStr(1, fText(i), "2", vbBinaryCompare) > 0 Then d(i) = True',
-'                End If',
-'            Next',
-'        Case Else',
-'            spec = Replace(spec, ChrW$(65307), ";")',
-'            spec = Replace(spec, ChrW$(65292), ";")',
-'            spec = Replace(spec, ",", ";")',
-'            spec = Replace(spec, " ", ";")',
-'            spec = Replace(spec, vbTab, ";")',
-'            spec = Replace(spec, ChrW$(160), ";")',
-'            parts = Split(spec, ";")',
-'            For Each p In parts',
-'                If Len(Trim$(CStr(p))) > 0 Then',
-'                    sep = ""',
-'                    If InStr(CStr(p), "-") > 0 Then sep = "-"',
-'                    If InStr(CStr(p), "~") > 0 Then sep = "~"',
-'                    If InStr(CStr(p), ChrW$(8211)) > 0 Then sep = ChrW$(8211)',
-'                    If InStr(CStr(p), ChrW$(8212)) > 0 Then sep = ChrW$(8212)',
-'                    If sep <> "" Then',
-'                        a = OSS_ToLong(Split(CStr(p), sep)(0))',
-'                        b = OSS_ToLong(Split(CStr(p), sep)(1))',
-'                        If a > b Then j = a: a = b: b = j',
-'                        For j = a To b',
-'                            If j >= 1 And j <= pc Then d(j) = True',
-'                        Next',
-'                    Else',
-'                        j = OSS_ToLong(CStr(p))',
-'                        If j >= 1 And j <= pc Then d(j) = True',
-'                    End If',
-'                End If',
-'            Next',
-'    End Select',
-'    Set OSS_WantPages = d',
-'End Function',
-'',
-'Private Sub OSS_SortDesc(ByRef a() As Long)',
-'    Dim i As Long, j As Long, t As Long',
-'    For i = LBound(a) To UBound(a) - 1',
-'        For j = i + 1 To UBound(a)',
-'            If a(j) > a(i) Then',
-'                t = a(i): a(i) = a(j): a(j) = t',
-'            End If',
-'        Next',
-'    Next',
-'End Sub',
-'',
-'Private Function OSS_JoinKeys(ByVal d As Object) As String',
-'    Dim k As Variant, s As String',
-'    s = ""',
-'    For Each k In d.Keys',
-'        If Len(s) > 0 Then s = s & ","',
-'        s = s & CStr(k)',
-'    Next',
-'    OSS_JoinKeys = s',
-'End Function',
-'',
-'Private Sub OSS_SaveAs(ByVal doc As Object, ByVal path As String, ByVal fmt As Long)',
-'    On Error Resume Next',
-'    doc.SaveAs2 path, fmt',
-'    If Err.Number <> 0 Then',
-'        Err.Clear',
-'        doc.SaveAs path, fmt',
-'    End If',
-'    On Error GoTo 0',
-'End Sub',
-'',
-'Private Sub OSS_WriteResult(ByVal path As String, ByVal lines As String)',
-'    Dim fso As Object, ts As Object',
-'    If Len(path) = 0 Then Exit Sub',
-'    On Error Resume Next',
-'    Set fso = CreateObject("Scripting.FileSystemObject")',
-'    Set ts = fso.CreateTextFile(path, True, True)',
-'    ts.Write lines',
-'    ts.Close',
-'    On Error GoTo 0',
-'End Sub'
-  ].join('\r\n');
-  return t.replace('@@MODE@@',mode).replace('@@SPEC@@',String(spec||'').replace(/"/g,''));
-}
-
-/* ---------- JS 脚本模板（WPS JS 宏，逻辑同 VBA） ---------- */
-function dpJsCode(mode,spec){
-  const t=[
-'// ===== Offline Office Suite : Word batch page delete (WPS JS macro) =====',
-'// Paste into WPS -> Tools -> JS Macro, then run OSS_PickAndRun().',
-'// The source file is never modified; everything happens on a temp copy.',
-'// After deletion the document is re-paginated and every kept page is compared',
-'// with the source page (text + page setup). On mismatch nothing is saved.',
-'var OSS_MODE = "@@MODE@@";',
-'var OSS_PAGES = "@@SPEC@@";',
-'',
-'function OSS_OutPath(src) {',
-'  var p = src.lastIndexOf(".");',
-'  return (p > 0 ? src.substring(0, p) : src) + "_del.docx";',
-'}',
-'',
-'function OSS_Norm(s) {',
-'  if (!s) return "";',
-'  return String(s).replace(/[\\r\\n\\f\\u0007\\u000b\\t \\u00a0]/g, "");',
-'}',
-'',
-'function OSS_ToLong(s) {',
-'  var n = parseInt(String(s).replace(/^\\s+|\\s+$/g, ""), 10);',
-'  return isNaN(n) ? 0 : n;',
-'}',
-'',
-'function OSS_HasSectBreak(doc, s, e) {',
-'  for (var i = 1; i < doc.Sections.Count; i++) {',
-'    var se = doc.Sections(i).Range.End;',
-'    if (se > s && se <= e) return true;',
-'  }',
-'  return false;',
-'}',
-'',
-'function OSS_BoundaryInTable(doc, s, e) {',
-'  if (e <= s) return false;',
-'  try {',
-'    var r = doc.Range(s, s);',
-'    if (r.Information(12)) {',
-'      var t = r.Tables(1);',
-'      if (t && (t.Range.Start < s || t.Range.End > e)) return true;',
-'    }',
-'    r = doc.Range(e - 1, e - 1);',
-'    if (r.Information(12)) {',
-'      var t2 = r.Tables(1);',
-'      if (t2 && (t2.Range.Start < s || t2.Range.End > e)) return true;',
-'    }',
-'  } catch (err) {}',
-'  return false;',
-'}',
-'',
-'function OSS_SectionIndex(doc, pos) {',
-'  return doc.Range(pos, pos).Information(2);',
-'}',
-'',
-'function OSS_FooterText(doc, pos) {',
-'  var si = OSS_SectionIndex(doc, pos), t = "";',
-'  try {',
-'    for (var i = 1; i <= 3; i++) {',
-'      if (doc.Sections(si).Footers(i).Exists) t += doc.Sections(si).Footers(i).Range.Text;',
-'    }',
-'  } catch (err) {}',
-'  return OSS_Norm(t);',
-'}',
-'',
-'function OSS_FooterHasPageField(doc, pos) {',
-'  var si = OSS_SectionIndex(doc, pos);',
-'  try {',
-'    for (var i = 1; i <= 3; i++) {',
-'      if (doc.Sections(si).Footers(i).Exists) {',
-'        var fs = doc.Sections(si).Footers(i).Range.Fields;',
-'        for (var j = 1; j <= fs.Count; j++) {',
-'          if (fs(j).Type === 33) return true;',
-'        }',
-'      }',
-'    }',
-'  } catch (err) {}',
-'  return false;',
-'}',
-'',
-'function OSS_SetupKey(sec) {',
-'  var ps = sec.PageSetup;',
-'  function r(v) { return Math.round(v * 10) / 10; }',
-'  return [r(ps.PageWidth), r(ps.PageHeight), r(ps.TopMargin), r(ps.BottomMargin),',
-'          r(ps.LeftMargin), r(ps.RightMargin), ps.Orientation,',
-'          r(ps.HeaderDistance), r(ps.FooterDistance)].join("|");',
-'}',
-'',
-'function OSS_WantPages(mode, spec, pc, fHasPage, fText, adj) {',
-'  var want = {}, i, j, a, b, sep, parts, p;',
-'  mode = String(mode || "").toLowerCase();',
-'  if (mode === "even") {',
-'    for (i = 2; i <= pc; i += 2) want[i] = true;',
-'  } else if (mode === "odd") {',
-'    for (i = 1; i <= pc; i += 2) want[i] = true;',
-'  } else if (mode === "footer2") {',
-'    for (i = 1; i <= pc; i++) {',
-'      if (fHasPage[i]) { if (adj[i] === 2) want[i] = true; }',
-'      else if (String(fText[i] || "").indexOf("2") >= 0) want[i] = true;',
-'    }',
-'  } else {',
-'    spec = String(spec || "")',
-'      .replace(/\\u{ff1b}/g, ";").replace(/\\u{ff0c}/g, ";").replace(/,/g, ";")',
-'      .replace(/[ \\t\\u00a0]/g, ";");',
-'    parts = spec.split(";");',
-'    for (var k = 0; k < parts.length; k++) {',
-'      p = parts[k];',
-'      if (!p) continue;',
-'      sep = "";',
-'      if (p.indexOf("-") > 0) sep = "-";',
-'      else if (p.indexOf("~") > 0) sep = "~";',
-'      else if (p.indexOf("\\u2013") > 0) sep = "\\u2013";',
-'      else if (p.indexOf("\\u2014") > 0) sep = "\\u2014";',
-'      if (sep) {',
-'        var sp = p.split(sep);',
-'        a = OSS_ToLong(sp[0]); b = OSS_ToLong(sp[1]);',
-'        if (a > b) { j = a; a = b; b = j; }',
-'        for (j = a; j <= b; j++) if (j >= 1 && j <= pc) want[j] = true;',
-'      } else {',
-'        j = OSS_ToLong(p);',
-'        if (j >= 1 && j <= pc) want[j] = true;',
-'      }',
-'    }',
-'  }',
-'  return want;',
-'}',
-'',
-'function OSS_WriteResult(path, lines) {',
-'  if (!path) return;',
-'  try {',
-'    var fso = new ActiveXObject("Scripting.FileSystemObject");',
-'    var ts = fso.CreateTextFile(path, true, true);',
-'    ts.Write(lines);',
-'    ts.Close();',
-'  } catch (err) {}',
-'}',
-'',
-'function OSS_SaveAs(doc, path, fmt) {',
-'  try { doc.SaveAs2(path, fmt); }',
-'  catch (e1) { try { doc.SaveAs(path, fmt); } catch (e2) {} }',
-'}',
-'',
-'function OSS_DeletePages(srcPath, outPath, mode, spec, resultPath) {',
-'  var app = Application, doc = null, fso, tmpDir = "", tmpFile, ext, convPath;',
-'  var pc, i, s, e, cend, st = [], tx = [], sect = [], tblb = [], fHasPage = [], fText = [], adj = [];',
-'  var setup = [], sc, want, del = {}, skp = {}, n = 0, arr = [], idx, p;',
-'  var pc2, expect, ok = true, code = "OK", msg = "", keptIdx = 0, st2 = [], cend2;',
-'  var lines, skipTxt = "";',
-'  try {',
-'    fso = new ActiveXObject("Scripting.FileSystemObject");',
-'    if (!fso.FileExists(srcPath)) {',
-'      OSS_WriteResult(resultPath, "RESULT=FAIL\\r\\nCODE=OPEN_FAIL\\r\\nMSG=source not found");',
-'      return "FAIL|OPEN_FAIL|source not found";',
-'    }',
-'    tmpDir = fso.BuildPath(fso.GetSpecialFolder(2), "oss_dp_" + (new Date()).getTime());',
-'    fso.CreateFolder(tmpDir);',
-'    ext = String(fso.GetExtensionName(srcPath)).toLowerCase();',
-'    tmpFile = fso.BuildPath(tmpDir, "work." + ext);',
-'    fso.CopyFile(srcPath, tmpFile, true);',
-'',
-'    doc = app.Documents.Open(tmpFile, false, false, false);',
-'    if (doc.ProtectionType !== -1) {',
-'      doc.Close(0); doc = null;',
-'      OSS_WriteResult(resultPath, "RESULT=FAIL\\r\\nCODE=PROTECT\\r\\nMSG=document is protected");',
-'      return "FAIL|PROTECT|document is protected";',
-'    }',
-'    if (ext !== "docx") {',
-'      convPath = fso.BuildPath(tmpDir, "converted.docx");',
-'      OSS_SaveAs(doc, convPath, 16);',
-'    }',
-'',
-'    doc.Repaginate();',
-'    pc = doc.ComputeStatistics(2);',
-'    if (pc < 1) pc = 1;',
-'    for (i = 1; i <= pc; i++) st[i] = doc.GoTo(1, 1, i).Start;',
-'    cend = doc.Content.End;',
-'    for (i = 1; i <= pc; i++) {',
-'      s = st[i];',
-'      e = (i < pc) ? st[i + 1] : cend - 1;',
-'      if (e < s) e = s;',
-'      tx[i] = OSS_Norm(doc.Range(s, e).Text);',
-'      adj[i] = doc.Range(s, s).Information(1);',
-'      sect[i] = OSS_HasSectBreak(doc, s, e);',
-'      tblb[i] = OSS_BoundaryInTable(doc, s, e);',
-'      fText[i] = OSS_FooterText(doc, s);',
-'      fHasPage[i] = OSS_FooterHasPageField(doc, s);',
-'    }',
-'',
-'    sc = doc.Sections.Count;',
-'    for (i = 1; i <= sc; i++) setup[i] = OSS_SetupKey(doc.Sections(i));',
-'',
-'    want = OSS_WantPages(mode, spec, pc, fHasPage, fText, adj);',
-'    for (var key in want) {',
-'      if (sect[key]) skp[key] = "SECT";',
-'      else if (tblb[key]) skp[key] = "TABLE";',
-'      else { del[key] = true; n++; }',
-'    }',
-'',
-'    for (var key2 in del) arr.push(parseInt(key2, 10));',
-'    arr.sort(function (a, b) { return b - a; });',
-'    for (idx = 0; idx < arr.length; idx++) {',
-'      p = arr[idx];',
-'      s = st[p];',
-'      e = (p < pc) ? st[p + 1] : cend - 1;',
-'      if (e < s) e = s;',
-'      doc.Range(s, e).Delete();',
-'    }',
-'',
-'    doc.Repaginate();',
-'    pc2 = doc.ComputeStatistics(2);',
-'    expect = pc - n;',
-'    if (pc2 !== expect) {',
-'      ok = false; code = "VERIFY_PAGES";',
-'      msg = "expected " + expect + " pages, got " + pc2;',
-'    }',
-'    if (ok) {',
-'      for (i = 1; i <= pc2; i++) st2[i] = doc.GoTo(1, 1, i).Start;',
-'      cend2 = doc.Content.End;',
-'      keptIdx = 0;',
-'      for (i = 1; i <= pc; i++) {',
-'        if (!del[i]) {',
-'          keptIdx++;',
-'          if (keptIdx <= pc2) {',
-'            s = st2[keptIdx];',
-'            e = (keptIdx < pc2) ? st2[keptIdx + 1] : cend2 - 1;',
-'            if (e < s) e = s;',
-'            if (OSS_Norm(doc.Range(s, e).Text) !== tx[i]) {',
-'              ok = false; code = "VERIFY_TEXT";',
-'              msg = "source page " + i + " differs from output page " + keptIdx;',
-'              break;',
-'            }',
-'          }',
-'        }',
-'      }',
-'    }',
-'    if (ok) {',
-'      if (doc.Sections.Count !== sc) {',
-'        ok = false; code = "VERIFY_SETUP";',
-'        msg = "section count changed " + sc + " -> " + doc.Sections.Count;',
-'      } else {',
-'        for (i = 1; i <= sc; i++) {',
-'          if (OSS_SetupKey(doc.Sections(i)) !== setup[i]) {',
-'            ok = false; code = "VERIFY_SETUP";',
-'            msg = "page setup of section " + i + " changed";',
-'            break;',
-'          }',
-'        }',
-'      }',
-'    }',
-'    if (ok) {',
-'      OSS_SaveAs(doc, outPath, 16);',
-'      if (!fso.FileExists(outPath)) { ok = false; code = "SAVE_FAIL"; msg = "output file was not created"; }',
-'    }',
-'    doc.Close(0); doc = null;',
-'',
-'    for (var key3 in skp) {',
-'      if (skipTxt) skipTxt += ";";',
-'      skipTxt += key3 + ":" + skp[key3];',
-'    }',
-'    var delTxt = arr.length ? arr.slice().sort(function (a, b) { return a - b; }).join(",") : "";',
-'    lines = "RESULT=" + (ok ? "OK" : "FAIL") + "\\r\\nCODE=" + code + "\\r\\nMSG=" + msg +',
-'            "\\r\\nPAGES=" + pc + "\\r\\nDELETED=" + delTxt + "\\r\\nSKIPPED=" + skipTxt +',
-'            "\\r\\nOUT=" + outPath;',
-'    OSS_WriteResult(resultPath, lines);',
-'    return (ok ? "OK" : "FAIL") + "|" + code + "|pages=" + pc + "|deleted=" + n + "|" + outPath;',
-'  } catch (err) {',
-'    try { if (doc) doc.Close(0); } catch (e2) {}',
-'    try { if (tmpDir) fso.DeleteFolder(tmpDir, true); } catch (e3) {}',
-'    OSS_WriteResult(resultPath, "RESULT=FAIL\\r\\nCODE=ERR\\r\\nMSG=" + err);',
-'    return "FAIL|ERR|" + err;',
-'  }',
-'  try { if (tmpDir) fso.DeleteFolder(tmpDir, true); } catch (e4) {}',
-'}',
-'',
-'function OSS_PickAndRun() {',
-'  var log = "";',
-'  try {',
-'    var fd = Application.FileDialog(3);',
-'    fd.AllowMultiSelect = true;',
-'    fd.Filters.Clear();',
-'    fd.Filters.Add("Word documents", "*.docx;*.doc;*.wps");',
-'    if (fd.Show() !== -1) return;',
-'    for (var i = 1; i <= fd.SelectedItems.Count; i++) {',
-'      var src = fd.SelectedItems(i);',
-'      log += OSS_DeletePages(src, OSS_OutPath(src), OSS_MODE, OSS_PAGES, "") + "\\r\\n";',
-'    }',
-'  } catch (err) {',
-'    log = "FileDialog is not available: " + err;',
-'  }',
-'  alert(log);',
-'}'
-  ].join('\r\n');
-  return t.replace('@@MODE@@',mode).replace('@@SPEC@@',String(spec||'').replace(/"/g,''));
-}
-
-function dpCode(){
-  const mode=$('#dp-mode')?$('#dp-mode').value:'custom';
-  const spec=$('#dp-custom')?$('#dp-custom').value:'';
-  return DP.lang==='vba'?dpVbaCode(mode,spec):dpJsCode(mode,spec);
-}
-
-/* ---------- 单文件启动器（页面内生成，双击即可拉起助手） ----------
- * 浏览器沙箱不能直接启动本机程序，所以由页面把助手脚本打包成一个自解压 .bat：
- *   1) 页面内嵌助手脚本的 gzip+base64；
- *   2) 生成的 .bat 先把负载写到 %TEMP%，再写出一个解包 .ps1 并用 -File 运行；
- *   3) 全 ASCII + CRLF 换行（cmd 必须 CRLF，否则每行首字符会被吃掉）。
- * 注意：解包脚本必须用 -File 运行，不能塞进 -Command —— 命令行里出现空括号
- *       （如 $sr.ReadToEnd()）时 PowerShell 会把整条命令吞掉、静默退出。
- * 这样运行包里即使没有 .ps1/.bat，也只需要双击一次。 */
+/* ---------- 单文件启动器（页面内生成，双击即可拉起 Python 引擎） ----------
+ * 浏览器沙箱不能直接启动本机程序，所以由页面把引擎打包成一个自解压 .bat：
+ *   1) 页面内嵌引擎源码的 gzip+base64；
+ *   2) 生成的 .bat 先定位 Python 3，再把负载写到 %TEMP%，并写出一个
+ *      纯 ASCII 的解包 .py，用 Python 自己解出引擎；
+ *   3) 引擎运行结束后删除全部临时 .py / .b64，本机不留脚本；
+ *   4) 全 ASCII + CRLF 换行（cmd 必须 CRLF，否则每行首字符会被吃掉）。 */
 function dpLauncherText(){
   const b64=String(DP_HELPER_B64||'').replace(/\s+/g,'');
   const L=[];
   L.push('@echo off');
   L.push('rem ============================================================================');
-  L.push('rem  Offline Office Suite - layout engine helper (single-file launcher)');
-  L.push('rem  Generated by the page. Double-click to start the helper.');
+  L.push('rem  Offline Office Suite - Word page delete engine (single-file launcher)');
+  L.push('rem  Generated by the page. Double-click to start the Python engine.');
   L.push('rem  Listens on 127.0.0.1:47628 only, no outbound network, idle auto-exit.');
   L.push('rem  Keep this window open while using the "Word batch page delete" module.');
   L.push('rem ============================================================================');
   L.push('setlocal');
-  L.push('set "B64=%TEMP%\\oss_helper_%RANDOM%%RANDOM%.b64"');
-  L.push('set "OSS_UNPACK=%TEMP%\\oss_unpack_%RANDOM%%RANDOM%.ps1"');
-  L.push('set "OSS_PS1=%TEMP%\\oss_layout_helper_%RANDOM%%RANDOM%.ps1"');
+  L.push('set "B64=%TEMP%\\oss_py_%RANDOM%%RANDOM%.b64"');
+  L.push('set "UNPACK=%TEMP%\\oss_unpack_%RANDOM%%RANDOM%.py"');
+  L.push('set "HELPER=%TEMP%\\oss_worddp_%RANDOM%%RANDOM%.py"');
+  L.push('set "PY="');
+  L.push('python -c "import sys; sys.exit(0 if sys.version_info[0] >= 3 else 1)" >nul 2>&1 && set "PY=python"');
+  L.push('if not defined PY (');
+  L.push('  py -3 -c "import sys; sys.exit(0)" >nul 2>&1 && set "PY=py -3"');
+  L.push(')');
+  L.push('if not defined PY (');
+  L.push('  echo Python 3 was not found on this machine.');
+  L.push('  echo Install Python 3.7 or later with pywin32, then run this file again.');
+  L.push('  pause');
+  L.push('  exit /b 1');
+  L.push(')');
   const CH=1000;
   for(let i=0;i<b64.length;i+=CH){
     L.push('echo '+b64.slice(i,i+CH)+(i===0?'>':'>>')+' "%B64%"');
   }
   const UNPACK=[
-    "$ErrorActionPreference='Stop'",
-    '$t=[IO.File]::ReadAllText($env:B64)',
-    "$b=[Convert]::FromBase64String(($t -replace '\\s',''))",
-    '$ms=New-Object IO.MemoryStream(,$b)',
-    '$gz=New-Object IO.Compression.GZipStream($ms,[IO.Compression.CompressionMode]::Decompress)',
-    '$sr=New-Object IO.StreamReader($gz,[Text.Encoding]::UTF8)',
-    '$code=$sr.ReadToEnd()',
-    '$sr.Dispose()',
-    '[IO.File]::WriteAllText($env:OSS_PS1,$code,(New-Object Text.UTF8Encoding $true))',
-    'Remove-Item $env:B64 -Force'
+    'import base64, gzip, os',
+    "b64_path = os.environ['B64']",
+    "out_path = os.environ['HELPER']",
+    "with open(b64_path, 'r') as f:",
+    '    text = f.read()',
+    "payload = gzip.decompress(base64.b64decode(''.join(text.split())))",
+    "with open(out_path, 'wb') as f:",
+    '    f.write(payload)'
   ];
-  UNPACK.forEach((s,i)=>{L.push('echo '+s+(i===0?'>':'>>')+' "%OSS_UNPACK%"');});
-  L.push('powershell -NoProfile -ExecutionPolicy Bypass -File "%OSS_UNPACK%"');
-  L.push('del "%OSS_UNPACK%" >nul 2>&1');
-  L.push('if not exist "%OSS_PS1%" (');
-  L.push('  echo failed to unpack the helper script.');
+  UNPACK.forEach((s,i)=>{L.push('echo '+s+(i===0?'>':'>>')+' "%UNPACK%"');});
+  L.push('%PY% "%UNPACK%"');
+  L.push('del "%UNPACK%" >nul 2>&1');
+  L.push('if not exist "%HELPER%" (');
+  L.push('  echo failed to unpack the engine script.');
   L.push('  pause');
   L.push('  exit /b 1');
   L.push(')');
-  L.push('powershell -NoProfile -ExecutionPolicy Bypass -File "%OSS_PS1%"');
-  L.push('del "%OSS_PS1%" >nul 2>&1');
+  L.push('%PY% "%HELPER%"');
+  L.push('del "%HELPER%" >nul 2>&1');
+  L.push('del "%B64%" >nul 2>&1');
   L.push('echo.');
-  L.push('echo helper stopped.');
+  L.push('echo engine stopped.');
   L.push('pause');
   return L.join('\r\n')+'\r\n';
 }
 
 function dpDownloadLauncher(){
   if(!DP_HELPER_B64||String(DP_HELPER_B64).length<100){
-    toast('启动器不可用','未内置助手脚本，请用运行包里的 排版引擎助手.bat','warn');return;
+    toast('启动器不可用','未内置引擎脚本，请用运行包里的 排版引擎助手.bat','warn');return;
   }
   const txt=dpLauncherText();
   const u8=new TextEncoder().encode(txt);
   saveAs(new Blob([u8],{type:'application/octet-stream'}),'排版引擎助手-一键启动.bat');
   const el=$('#dp-launch-txt');
-  if(el)el.innerHTML='已下载 <b>排版引擎助手-一键启动.bat</b>：请到下载目录<b>双击它</b>（窗口保持打开，关闭即停），本页面会自动检测助手是否上线。';
+  if(el)el.innerHTML='已下载 <b>排版引擎助手-一键启动.bat</b>：请到下载目录<b>双击它</b>（窗口保持打开，关闭即停），本页面会自动检测引擎是否上线。';
   toast('已下载启动器','双击下载目录里的 排版引擎助手-一键启动.bat 即可启动引擎','ok');
   dpWatch();
 }
 
-function dpCopyCmd(){
-  const cmd='powershell -NoProfile -ExecutionPolicy Bypass -File "排版引擎助手.ps1"';
-  let ok=false;
-  try{
-    const ta=document.createElement('textarea');
-    ta.value=cmd;ta.style.position='fixed';ta.style.left='-9999px';
-    document.body.appendChild(ta);ta.select();
-    ok=document.execCommand('copy');
-    document.body.removeChild(ta);
-  }catch(e){ok=false;}
-  if(!ok&&navigator.clipboard){
-    navigator.clipboard.writeText(cmd).then(()=>toast('已复制','启动命令已复制到剪贴板','ok'),
-      ()=>toast('复制失败','请手动输入命令','warn'));
-    return;
-  }
-  const el=$('#dp-launch-txt');
-  if(el)el.innerHTML='启动命令：<code>powershell -NoProfile -ExecutionPolicy Bypass -File "排版引擎助手.ps1"</code><br>在运行包目录里打开命令行粘贴执行即可（按住 Shift 右键空白处 → 在此处打开命令行）。';
-  toast(ok?'已复制':'复制失败',ok?'启动命令已复制到剪贴板':'请手动输入命令',ok?'ok':'warn');
-}
-
-/* 下载启动器后自动轮询，等助手上线就提示（最多约 90 秒） */
+/* 下载启动器后自动轮询，等引擎上线就提示（最多约 90 秒） */
 let dpWatchTimer=null,dpWatchLeft=0;
 function dpWatch(){
   if(dpWatchTimer){clearInterval(dpWatchTimer);dpWatchTimer=null;}
@@ -16206,19 +15440,19 @@ function dpWatch(){
   dpWatchTimer=setInterval(async()=>{
     if(dpWatchLeft--<=0){
       clearInterval(dpWatchTimer);dpWatchTimer=null;
-      if(el)el.innerHTML='仍未检测到助手。若黑窗口已打开，请确认没有被安全软件拦截；也可手动点「检测助手」重试。';
+      if(el)el.innerHTML='仍未检测到引擎。若黑窗口已打开，请确认没有被安全软件拦截；也可手动点「检测引擎」重试。';
       return;
     }
     const ok=await dpPing(true);
     if(ok){
       clearInterval(dpWatchTimer);dpWatchTimer=null;
-      if(el)el.innerHTML='<b>助手已上线</b>，可以选文件后点「一键注入并运行」了。';
-      toast('助手已就绪','排版引擎助手已上线','ok');
+      if(el)el.innerHTML='<b>引擎已上线</b>，可以选文件后点「开始删页」了。';
+      toast('引擎已就绪','Python 删页引擎已上线','ok');
     }
   },2000);
 }
 
-/* ---------- 助手探测与调用 ---------- */
+/* ---------- 引擎探测与调用 ---------- */
 function dpFetch(url,opt,timeoutMs){
   const ctl=typeof AbortController!=='undefined'?new AbortController():null;
   const p=fetch(url,opt&&ctl?Object.assign({},opt,{signal:ctl.signal}):opt);
@@ -16230,29 +15464,21 @@ async function dpPing(silent){
   try{
     const r=await dpFetch(DP_HELPER+'/ping',{headers:{'X-OSS-Client':'docpages'}},4000);
     const j=await r.json();
-    DP.helper={ok:!!j.ok,engine:j.engine||'',trust:j.vbaTrust||'unknown',checked:true};
+    DP.helper={ok:!!j.ok,engine:j.engine||'',python:j.python||'',checked:true};
   }catch(e){
-    DP.helper={ok:false,engine:'',trust:'unknown',checked:true};
+    DP.helper={ok:false,engine:'',python:'',checked:true};
   }
   if(el){
     if(DP.helper.ok){
       el.className='dp-helper ok';
-      let s='排版引擎助手已就绪'+(DP.helper.engine?('（'+escapeHtml(DP.helper.engine)+'）'):'')+'，可一键注入并运行。';
-      if(DP.helper.trust==='off'){
-        s+='<br>当前未开启「信任对 VBA 工程对象模型的访问」，注入会被拒绝：';
-        if(/Word/i.test(DP.helper.engine||'')){
-          s+='可勾选下方<b>「注入时临时开启信任」</b>（运行完自动还原），或改用复制脚本方式运行。';
-        }else{
-          s+='请在 WPS「工具 → 选项 → 宏安全性」中开启后重开 WPS，或改用复制脚本方式运行。';
-        }
-      }
+      let s='Python 删页引擎已就绪（'+escapeHtml(DP.helper.engine)+(DP.helper.python?('；Python '+escapeHtml(DP.helper.python)):'')+'），可开始删页。';
       el.innerHTML=s;
     }else if(!silent){
       el.className='dp-helper off';
-      el.innerHTML='未检测到排版引擎助手。<b>一键注入</b>需要先启动引擎：点下方<b>「下载一键启动器」</b>，双击下载的文件即可（窗口保持打开）；不启动也可以生成脚本，复制到 Word / WPS 的宏编辑器里运行。';
+      el.innerHTML='未检测到删页引擎。点下方<b>「下载一键启动器」</b>，双击下载的文件即可启动（窗口保持打开）；引擎只监听本机回环地址，不联网。';
     }
   }
-  const b=$('#dp-inject');
+  const b=$('#dp-run');
   if(b)b.disabled=!DP.helper.ok||!DP.files.length;
   return DP.helper.ok;
 }
@@ -16272,102 +15498,72 @@ function dpParseResult(t){
   return o;
 }
 
-async function dpInjectRun(){
-  const btn=$('#dp-inject'),txt=$('#dp-txt');
+async function dpRun(){
+  const btn=$('#dp-run'),txt=$('#dp-txt');
   const mode=$('#dp-mode').value,spec=$('#dp-custom').value;
   if(!DP.files.length){toast('未选择文件','请先选择要处理的 Word 文档','warn');return;}
-  if(txt)txt.textContent='正在检测排版引擎助手…';
+  if(txt)txt.textContent='正在检测 Python 删页引擎…';
   const ready=await dpPing();
   if(!ready){
-    if(txt)txt.textContent='助手未启动，未做任何处理';
-    toast('助手未启动','请先点「下载一键启动器」并双击它，再点一键注入并运行','warn');
+    if(txt)txt.textContent='引擎未启动，未做任何处理';
+    toast('引擎未启动','请先点「下载一键启动器」并双击它，再点开始删页','warn');
     return;
-  }
-  const code=dpCode();
-  const wantTrust=$('#dp-trust')&&$('#dp-trust').checked;
-  let trustOn=false;
-  if(wantTrust){
-    if(txt)txt.textContent='正在临时开启「信任对 VBA 工程对象模型的访问」…';
-    try{
-      const r0=await dpFetch(DP_HELPER+'/vbatrust?on=1',{method:'POST',headers:{'X-OSS-Client':'docpages'}},30000);
-      const j0=await r0.json();
-      if(!j0.ok){
-        if(txt)txt.textContent='未能临时开启信任，未做任何处理';
-        toast('无法临时开启信任',DP_HELPER_TXT[j0.error]||j0.message||'请手动在 Word 信任中心开启','warn');
-        return;
-      }
-      trustOn=true;
-    }catch(e){
-      if(txt)txt.textContent='助手未响应，未做任何处理';
-      toast('助手未响应','无法临时开启信任，请手动在 Word 信任中心开启','warn');
-      return;
-    }
   }
   DP.results=[];
   const outs=[];
   let done=0;
   if(btn)btn.disabled=true;
   try{
-  for(const f of DP.files){
-    if(txt)txt.textContent='处理中 '+done+'/'+DP.files.length+'：'+f.name;
-    const row={name:f.name,status:'wait',pages:0,deleted:[],skipped:[],note:'',engine:''};
-    try{
-      const buf=await f.arrayBuffer();
-      const body='OSS1\n'+
-        'CODE='+dpUtf8B64(code)+'\n'+
-        'NAME='+dpUtf8B64(f.name)+'\n'+
-        'MODE='+dpUtf8B64(mode)+'\n'+
-        'SPEC='+dpUtf8B64(spec)+'\n'+
-        'FILE='+dpU8B64(new Uint8Array(buf));
-      const r=await dpFetch(DP_HELPER+'/run',{method:'POST',headers:{'X-OSS-Client':'docpages','Content-Type':'text/plain'},body:body},180000);
-      const j=await r.json();
-      row.engine=j.engine||'';
-      if(!j.ok||j.error){
-        row.status='error';
-        const base=DP_HELPER_TXT[j.error]||'调用失败';
-        const extra=(j.message&&String(j.message).trim()&&String(j.message).trim()!==base)?('：'+String(j.message).trim()):'';
-        row.note=base+extra;
-      }else{
-        const res=dpParseResult(j.result);
-        row.pages=res.pages;row.deleted=res.deleted;row.skipped=res.skipped;
-        row.status=(res.result==='OK')?'ok':'fail';
-        row.code=res.code;
-        row.note=(res.code&&DP_CODE_TXT[res.code]?DP_CODE_TXT[res.code]:'')+(res.msg?('（'+res.msg+'）'):'');
-        if(res.result==='OK'&&j.outB64){
-          outs.push({name:f.name.replace(/\.(docx|doc|wps)$/i,'')+'_删页.docx',
-                     data:new Blob([dpB64U8(j.outB64)],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'})});
-        }
-      }
-    }catch(e){
-      row.status='error';
-      row.note='调用助手失败：'+(e&&e.message?e.message:String(e))+'（请确认助手已启动）';
-    }
-    DP.results.push(row);
-    done++;
-    dpRenderResults();
-  }
-  if(txt)txt.textContent='已处理 '+done+'/'+DP.files.length+' 个文件';
-  if(outs.length===1){saveAs(outs[0].data,outs[0].name);toast('完成','已导出 '+outs[0].name,'ok');}
-  else if(outs.length>1){await zipAndDownload(outs,'Word删页结果.zip');toast('完成','已导出 '+outs.length+' 个文件','ok');}
-  else toast('未导出','没有通过校验的文件，详见结果表','warn');
-  }finally{
-    if(trustOn){
+    for(const f of DP.files){
+      if(txt)txt.textContent='处理中 '+done+'/'+DP.files.length+'：'+f.name;
+      const row={name:f.name,status:'wait',pages:0,deleted:[],skipped:[],note:'',engine:''};
       try{
-        const rr=await dpFetch(DP_HELPER+'/vbatrust?on=0',{method:'POST',headers:{'X-OSS-Client':'docpages'}},30000);
-        const jr=await rr.json();
-        if(jr&&jr.ok&&jr.wordRunning){
-          toast('提示','Word 仍在运行，信任设置可能被 Word 写回；建议关闭 Word 后点一次「检测助手」确认','warn');
+        const buf=await f.arrayBuffer();
+        const body='OSS1\n'+
+          'NAME='+dpUtf8B64(f.name)+'\n'+
+          'MODE='+dpUtf8B64(mode)+'\n'+
+          'SPEC='+dpUtf8B64(spec)+'\n'+
+          'FILE='+dpU8B64(new Uint8Array(buf));
+        const r=await dpFetch(DP_HELPER+'/run',{method:'POST',headers:{'X-OSS-Client':'docpages','Content-Type':'text/plain'},body:body},180000);
+        const j=await r.json();
+        row.engine=j.engine||'';
+        if(!j.ok||j.error){
+          row.status='error';
+          const base='调用失败';
+          const extra=(j.message&&String(j.message).trim()&&String(j.message).trim()!==base)?('：'+String(j.message).trim()):'';
+          row.note=base+extra;
+        }else{
+          const res=dpParseResult(j.result);
+          row.pages=res.pages;row.deleted=res.deleted;row.skipped=res.skipped;
+          row.status=(res.result==='OK')?'ok':'fail';
+          row.code=res.code;
+          row.note=(res.code&&DP_CODE_TXT[res.code]?DP_CODE_TXT[res.code]:'')+(res.msg?('（'+res.msg+'）'):'');
+          if(res.result==='OK'&&j.outB64){
+            outs.push({name:f.name.replace(/\.(docx|doc|wps)$/i,'')+'_删页.docx',
+                       data:new Blob([dpB64U8(j.outB64)],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'})});
+          }
         }
-      }catch(e){}
+      }catch(e){
+        row.status='error';
+        row.note='调用引擎失败：'+(e&&e.message?e.message:String(e))+'（请确认引擎已启动）';
+      }
+      DP.results.push(row);
+      done++;
+      dpRenderResults();
     }
+    if(txt)txt.textContent='已处理 '+done+'/'+DP.files.length+' 个文件';
+    if(outs.length===1){saveAs(outs[0].data,outs[0].name);toast('完成','已导出 '+outs[0].name,'ok');}
+    else if(outs.length>1){await zipAndDownload(outs,'Word删页结果.zip');toast('完成','已导出 '+outs.length+' 个文件','ok');}
+    else toast('未导出','没有通过校验的文件，详见结果表','warn');
+  }finally{
+    if(btn)btn.disabled=!DP.helper.ok||!DP.files.length;
   }
-  if(btn)btn.disabled=!DP.helper.ok||!DP.files.length;
 }
 
 function dpRenderResults(){
   const box=$('#dp-result');
   if(!box)return;
-  if(!DP.results.length){box.innerHTML='<div class="muted">注入运行后，这里显示每个文件的页数、删除页、跳过页与校验结果。</div>';return;}
+  if(!DP.results.length){box.innerHTML='<div class="muted">运行后，这里显示每个文件的页数、删除页、跳过页与校验结果。</div>';return;}
   let h='<div class="data-table-wrap"><table class="data-table"><thead><tr><th>文件</th><th>引擎</th><th>源页数</th><th>已删除</th><th>跳过</th><th>校验</th><th>说明</th></tr></thead><tbody>';
   DP.results.forEach(r=>{
     const badge=r.status==='ok'?'<span class="tag">通过</span>':r.status==='fail'?'<span class="tag">未通过</span>':'<span class="tag">失败</span>';
@@ -16379,51 +15575,22 @@ function dpRenderResults(){
   box.innerHTML=h;
 }
 
-function dpRenderCode(){
-  const ta=$('#dp-code');
-  if(ta)ta.value=dpCode();
-  const cnt=$('#dp-code-cnt');
-  if(cnt)cnt.textContent=dpCode().length+' 字符';
-}
-
-function dpDownloadCode(){
-  const code=dpCode();
-  const name=DP.lang==='vba'?'Word批量删页.bas':'Word批量删页.js';
-  saveAs(new Blob([code],{type:'text/plain;charset=utf-8'}),name);
-  toast('已下载',name,'ok');
-}
-
-function dpCopyCode(){
-  const ta=$('#dp-code');
-  if(!ta)return;
-  ta.select();
-  let ok=false;
-  try{ok=document.execCommand('copy');}catch(e){ok=false;}
-  if(!ok&&navigator.clipboard){
-    navigator.clipboard.writeText(ta.value).then(()=>toast('已复制','脚本已复制到剪贴板','ok'),
-      ()=>toast('复制失败','请手动全选代码区复制','warn'));
-    return;
-  }
-  toast(ok?'已复制':'复制失败',ok?'脚本已复制到剪贴板':'请手动全选代码区复制',ok?'ok':'warn');
-}
-
 function initDocpages(){
   $('#view-docpages').innerHTML=
     '<div class="page-head"><h2>Word 批量删页</h2>'+
-    '<p>按 <b>Word / WPS 真实排版</b>定位页面并整页删除。程序不读取渲染结果再改文档，而是<b>生成一段 VBA / JS 脚本</b>交给 Word / WPS 自己执行；可选「一键注入并运行」。</p>'+
-    '<p class="muted" style="font-size:12.5px">脚本只在副本上操作，<b>绝不改动源文件</b>；删除后重新分页逐页比对文字与页面设置，任一处不符即报错且不保存。.doc / .wps 由脚本先另存为 .docx 再处理。含分节符或页边界落在表格内的页会被跳过并提示。</p></div>'+
-    '<div class="dp-helper off" id="dp-helper">尚未检测排版引擎助手。<b>一键注入</b>需要先启动引擎（见下方「排版引擎助手」）；不启动助手也可以生成脚本，复制到 Word / WPS 的宏编辑器里运行。</div>'+
-    '<div class="card" style="margin-bottom:14px"><div class="card-hd">排版引擎助手（本机 Word / WPS 驱动）</div><div class="card-bd">'+
-      '<p class="muted" style="font-size:12.5px;margin:0 0 8px">浏览器出于安全限制不能直接启动本机程序，所以引擎需要<b>启动一次</b>：点「下载一键启动器」得到一个单文件 <b>.bat</b>，到下载目录<b>双击它</b>即可（黑窗口保持打开，关闭即停；只监听 127.0.0.1，不联网，空闲 30 分钟自动退出）。运行包里已带 <b>排版引擎助手.bat</b> 时，直接双击它也一样。若被安全软件拦截，选择「仍然运行」。</p>'+
+    '<p>内置 <b>Python 引擎</b>直接驱动本机 Word / WPS，按 <b>真实排版</b>定位页面并整页删除，不再生成 VBA / JS 脚本。</p>'+
+    '<p class="muted" style="font-size:12.5px">引擎只在副本上操作，<b>绝不改动源文件</b>；删除后重新分页逐页比对文字与页面设置，任一处不符即报错且不保存。.doc / .wps 先另存为 .docx 再处理。含分节符或页边界落在表格内的页会被跳过并提示。</p></div>'+
+    '<div class="dp-helper off" id="dp-helper">尚未检测删页引擎。点下方「下载一键启动器」并双击即可启动。</div>'+
+    '<div class="card" style="margin-bottom:14px"><div class="card-hd">Word 删页引擎（Python 驱动）</div><div class="card-bd">'+
+      '<p class="muted" style="font-size:12.5px;margin:0 0 8px">浏览器出于安全限制不能直接启动本机程序，所以引擎需要<b>启动一次</b>：点「下载一键启动器」得到一个单文件 <b>.bat</b>，到下载目录<b>双击它</b>即可（黑窗口保持打开，关闭即停；只监听 127.0.0.1，不联网，空闲 30 分钟自动退出；运行完自动清理临时脚本）。运行包里已带 <b>排版引擎助手.bat</b> 时，直接双击它也一样。若被安全软件拦截，选择「仍然运行」。</p>'+
       '<div class="btn-row">'+
         '<button class="btn" id="dp-launcher">下载一键启动器（单文件 .bat）</button>'+
-        '<button class="btn" id="dp-copycmd">复制启动命令</button>'+
-        '<button class="btn" id="dp-ping">检测助手</button>'+
+        '<button class="btn" id="dp-ping">检测引擎</button>'+
       '</div>'+
-      '<div class="progress-txt" id="dp-launch-txt">启动器已内置助手脚本，运行包里即使没有 .ps1 也能用。</div>'+
+      '<div class="progress-txt" id="dp-launch-txt">启动器已内置 Python 引擎，无需另装脚本文件。</div>'+
     '</div></div>'+
-    '<div class="grid-2" style="grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)">'+
-      '<div class="card"><div class="card-hd">第一步：规则与脚本</div><div class="card-bd">'+
+    '<div class="card" style="margin-bottom:14px"><div class="card-hd">删页规则与文件</div><div class="card-bd">'+
+      '<div class="grid-2" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">'+
         '<div class="field"><label>删页规则</label>'+
           '<select class="input" id="dp-mode">'+
             '<option value="custom">自定义页码（删除第几页，分号隔开，可写区间）</option>'+
@@ -16434,49 +15601,27 @@ function initDocpages(){
         '</div>'+
         '<div class="field" id="dp-custom-wrap"><label>页码列表（示例：2；4-6）</label>'+
           '<input class="input" id="dp-custom" value="2" placeholder="2;4-6"></div>'+
-        '<div class="field"><label>脚本语言</label>'+
-          '<select class="input" id="dp-lang">'+
-            '<option value="vba">VBA（Word / WPS 通用，可一键注入运行）</option>'+
-            '<option value="js">JS（WPS 的 JS 宏，需手动粘贴运行）</option>'+
-          '</select>'+
-        '</div>'+
-        '<div id="dpPicker"></div>'+
-        '<div class="btn-row">'+
-          '<button class="btn" id="dp-gen">生成脚本</button>'+
-          '<button class="btn" id="dp-copy">复制代码</button>'+
-          '<button class="btn" id="dp-dl">下载脚本文件</button>'+
-        '</div>'+
-        '<div class="btn-row">'+
-          '<button class="btn btn-red" id="dp-inject" disabled>一键注入并运行</button>'+
-        '</div>'+
-        '<label class="dp-opt"><input type="checkbox" id="dp-trust"> 注入时临时开启「信任对 VBA 工程对象模型的访问」（仅 Microsoft Word；仅本次，运行完自动还原为原值）</label>'+
-        '<div class="progress-txt" id="dp-txt">选择文件后可一键注入运行；不选文件也可生成脚本自行运行。</div>'+
-        '<div class="sp-fallback">一键注入需要引擎已启动（上方「排版引擎助手」）。不启动助手时，可把生成的脚本复制到 Word 的「宏」或 WPS 的「JS 宏」里运行，脚本会自动弹出文件选择框。</div>'+
-      '</div></div>'+
-      '<div class="card"><div class="card-hd">第二步：脚本内容 <span class="muted" id="dp-code-cnt"></span></div><div class="card-bd">'+
-        '<textarea class="input" id="dp-code" readonly style="width:100%;height:420px;font-family:Consolas,Menlo,monospace;font-size:12px;white-space:pre;overflow:auto"></textarea>'+
-      '</div></div>'+
-    '</div>'+
-    '<div class="card" style="margin-top:14px"><div class="card-hd">第三步：运行结果</div><div class="card-bd">'+
-      '<div id="dp-result" class="muted">注入运行后，这里显示每个文件的页数、删除页、跳过页与校验结果。</div>'+
+      '</div>'+
+      '<div id="dpPicker"></div>'+
+      '<div class="btn-row">'+
+        '<button class="btn btn-red" id="dp-run" disabled>开始删页（Python 引擎）</button>'+
+      '</div>'+
+      '<div class="progress-txt" id="dp-txt">选择文件并启动引擎后，点「开始删页」。</div>'+
+    '</div></div>'+
+    '<div class="card"><div class="card-hd">运行结果</div><div class="card-bd">'+
+      '<div id="dp-result" class="muted">运行后，这里显示每个文件的页数、删除页、跳过页与校验结果。</div>'+
     '</div></div>';
 
-  const picker=initFilePicker($('#dpPicker'),{accept:'.docx,.doc,.wps',multiple:true,emptyHint:'选择一个或多个 Word 文档（.docx / .doc / .wps），用于一键注入运行'});
+  const picker=initFilePicker($('#dpPicker'),{accept:'.docx,.doc,.wps',multiple:true,emptyHint:'选择一个或多个 Word 文档（.docx / .doc / .wps）'});
   DP.picker=picker;
-  picker.onChange=files=>{DP.files=files;const b=$('#dp-inject');if(b)b.disabled=!DP.helper.ok||!DP.files.length;};
-  $('#dp-mode').onchange=()=>{$('#dp-custom-wrap').style.display=$('#dp-mode').value==='custom'?'':'none';dpRenderCode();};
-  $('#dp-custom').oninput=dpRenderCode;
-  $('#dp-lang').onchange=()=>{DP.lang=$('#dp-lang').value;dpRenderCode();};
-  $('#dp-gen').onclick=()=>{dpRenderCode();toast('已生成','脚本已按当前规则更新','ok');};
-  $('#dp-copy').onclick=dpCopyCode;
-  $('#dp-dl').onclick=dpDownloadCode;
+  picker.onChange=files=>{DP.files=files;const b=$('#dp-run');if(b)b.disabled=!DP.helper.ok||!DP.files.length;};
+  $('#dp-mode').onchange=()=>{$('#dp-custom-wrap').style.display=$('#dp-mode').value==='custom'?'':'none';};
   $('#dp-launcher').onclick=dpDownloadLauncher;
-  $('#dp-copycmd').onclick=dpCopyCmd;
   $('#dp-ping').onclick=()=>dpPing();
-  $('#dp-inject').onclick=dpInjectRun;
+  $('#dp-run').onclick=dpRun;
   registerCleanup(()=>{picker.clear();DP.files=[];DP.results=[];if(dpWatchTimer){clearInterval(dpWatchTimer);dpWatchTimer=null;}});
-  dpRenderCode();
   dpRenderResults();
+  dpPing();
 }
 
 window.routeInit.docpages={fn:initDocpages};

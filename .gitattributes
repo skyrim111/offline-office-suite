@@ -1,3 +1,2 @@
-# 批处理与 PowerShell 脚本保持原样字节，避免克隆时被换行归一化（cmd 需要 CRLF）
+# 批处理脚本保持原样字节，避免克隆时被换行归一化（cmd 需要 CRLF）
 *.bat -text
-*.ps1 -text
