@@ -1,9 +1,9 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>离线办公综合系统</title>
+<title>平房区审计局离线办公综合系统</title>
 
 <!-- ============================================================
      兼容层①：IE / 老旧内核守卫（必须是 ES5 语法，IE 才能执行）
@@ -1084,7 +1084,7 @@ table.data-table td.num{text-align:right;font-variant-numeric:tabular-nums}
 .ffs-help{font-size:12.5px;line-height:1.8;color:#33414f}
 .ffs-help p{margin:6px 0}
 
-/* ================= 第三十九轮：文件同步改为 FreeFileSync 主窗口参考版 =================
+/* ================= 第三十九轮：文件同步改为 FreeFileSync 主窗口复刻版 =================
    布局取自 FFS 14 主窗口：菜单栏 → 居中的「比较 / 过滤 / 同步」三组大按钮
    → 文件夹对表（拖放 + 浏览 + 齿轮 + 漏斗 + 交换） → 左右并排差异表（相对路径 / 大小 / 动作）
    → 底部类别筛选与统计栏。配色按 Windows 原生控件的浅灰白，不引入额外色系。 */
@@ -1360,9 +1360,9 @@ table.data-table td.num{text-align:right;font-variant-numeric:tabular-nums}
   <div class="brand">
     <div class="emblem" title="中国审计标志（审办办发〔1993〕76号）"><svg viewBox="0 0 120 120" role="img" aria-label="中国审计标志"><path d="M94.4 43.9 A38 38 0 1 0 94.4 76.1" fill="none" stroke="#c8102e" stroke-width="12"/><path d="M60 31 L34 99 M60 31 L86 99 M47 72 H73" fill="none" stroke="#c8102e" stroke-width="8" stroke-linecap="square" stroke-linejoin="miter"/></svg></div>
     <div class="brand-txt">
-      <b>离线办公综合系统</b>
+      <b>平房区审计局离线办公综合系统</b>
       <small>PINGFANG AUDIT BUREAU · 离线办公一体化平台</small>
-      <i class="brand-proof">作者·<b>周天</b></i>
+      <i class="brand-proof">作者· 平房区审计局 <b>周天</b></i>
     </div>
   </div>
   <div class="topbar-right">
@@ -1414,9 +1414,9 @@ table.data-table td.num{text-align:right;font-variant-numeric:tabular-nums}
     <!-- ===== 视图：Excel拆分 ===== -->
     <section class="view" id="view-split"></section>
   <section class="view" id="view-xunlock"></section>
-    <!-- ===== 视图：文件同步（参考 FreeFileSync） ===== -->
+    <!-- ===== 视图：文件同步（复刻 FreeFileSync） ===== -->
     <section class="view" id="view-ffs"></section>
-    <!-- ===== 视图：文档搜索（参考 BBdoc） ===== -->
+    <!-- ===== 视图：文档搜索（复刻 BBdoc） ===== -->
     <section class="view" id="view-bbdoc"></section>
   </main>
 </div>
@@ -1651,7 +1651,13 @@ const STYLE_KEYS=['title','subtitle','body','l1','l2','l3','l4','l5','sign'];
 const STYLE_NAMES={title:'主标题',subtitle:'副标题',body:'正文',l1:'一级标题',l2:'二级标题',l3:'三级标题',l4:'四级标题',l5:'五级标题',sign:'落款',mainSend:'主送',signer:'署名',date:'日期'};
 const DOC={
   /* 页面设置（GB/T 9704-2012 A4 默认） */
-  page:{width:210,height:297,orient:'portrait',top:37,bottom:35,left:28,right:26,header:15,footer:25},
+  page:{width:210,height:297,orient:'portrait',top:37,bottom:35,left:28,right:26,header:15,footer:25,
+    /* 装订位置标记（两钉）：GB/T 9704—2012 6.3「订位为两钉外订眼距版面上下边缘各 70mm，允许误差 ±4mm」。
+       只在两个订书钉的位置各画一段虚线，长度取标准 24/6 订书钉的钉冠宽 12mm（即两钉眼间距）；
+       x=距纸张左边缘；topGap/bottomGap=上钉外眼距上边缘、下钉外眼距下边缘；打印可见
+       （导出 Word 时作为页眉内的浮动画形，衬于文字下方、不占版面） */
+    binding:{enabled:false,scope:'all',x:15,topGap:70,bottomGap:70,nailLen:12,dash:'dash',color:'808080',width:0.3}},
+
   /* 西文字体：只作用于全文的字母、数字与西文符号（OOXML 的 ascii/hAnsi），中文仍按各级中文字体
      默认 Times New Roman（新罗马），符合公文用标点与数字的西文搭配习惯；'inherit' 表示跟随中文字体不单独指定 */
   latinFont:'Times New Roman',
@@ -1661,12 +1667,12 @@ const DOC={
     header:{text:'',font:'fangsong',size:14,align:'center',line:false},
     footer:{text:'',font:'fangsong',size:14,align:'left'}
   },
-  /* 红头：默认无（enabled=false）；默认参数对齐本级（XXXX）正式文件实测红头——双机关抬头、长城大标宋体、红色FF0000、粗红线
+  /* 红头：默认无（enabled=false）；默认参数对齐本级（平房区审计局）正式文件实测红头——双机关抬头、长城大标宋体、红色FF0000、粗红线
      spacing=字符间距（OOXML w:spacing，单位 1/20 磅 twips）；scale=字体左右（横向）缩放百分比（OOXML w:w，100=正常） */
   redHead:{
     enabled:false,
-    organ1:'XXXX',  // 抬头第一行（党委议事协调机构办公室）
-    organ2:'XXXX',                  // 抬头第二行（XXXX）
+    organ1:'中共哈尔滨市平房区委审计委员会办公室',  // 抬头第一行（党委审计委员会办公室）
+    organ2:'哈尔滨市平房区审计局',                  // 抬头第二行（审计局）
     showOrgan2:true,
     docTitle:'审计通知书',                          // 文种名（大字，如 审计通知书 / 审计报告征求意见书）
     showDocTitle:true,
@@ -1686,7 +1692,7 @@ const DOC={
   colophon:{
     enabled:false,
     copyTo:'',                                      // 抄送机关（多个用顿号/逗号分隔，留空则不显示抄送行）
-    printOrgan:'XXXX',              // 印发机关（左空一字）
+    printOrgan:'哈尔滨市平房区审计局',              // 印发机关（左空一字）
     printDate:'',                                   // 印发日期，留空则自动取当天（YYYY年M月D日 印发）
     newPage:false,                                  // 保留字段（旧配置兼容）
     inline:false,                                   // true=紧接正文不另起页；false=独立成页并贴版心底
@@ -1695,7 +1701,7 @@ const DOC={
   /* 落款（GB/T 9704-2012 第7.3.5节，不加盖印章式样）：发文机关署名 + 成文日期；两个及以上单位用无边框表格插入 */
   signature:{
     enabled:false,
-    units:['XXXX'],                  // 落款单位数组，可增删；长度≥2 时用无边框表格
+    units:['哈尔滨市平房区审计局'],                  // 落款单位数组，可增删；长度≥2 时用无边框表格
     date:''                                         // 成文日期，留空自动取当天
   },
   /* 附件说明（GB/T 9704-2012 第7.3.4节）：正文下空一行左空二字，多个附件用阿拉伯数字标注，名称后不加标点 */
@@ -1747,9 +1753,9 @@ const DEFAULT_STYLES=JSON.parse(JSON.stringify(DOC.styles));
 $('#view-doc').innerHTML=`
 <div class="page-head"><h2>公文自动排版</h2><p>依据 GB/T 9704-2012《党政机关公文格式》，自动识别标题层级、清理文本、套用公文版式，右侧实时预览，可导出标准 Word 文档。</p></div>
 
-<!-- ===== ① 页面设置（纸张 / 页边距 / 页眉 / 页脚） ===== -->
+<!-- ===== ① 页面设置（纸张 / 页边距 / 页眉 / 页脚 / 装订线） ===== -->
 <div class="card" id="card-pageset">
-  <div class="card-hd">① 页面设置（纸张 / 方向 / 页边距 / 页眉 / 页脚）</div>
+  <div class="card-hd">① 页面设置（纸张 / 方向 / 页边距 / 页眉 / 页脚 / 装订标记）</div>
   <div class="card-bd">
     <div class="grid-4">
       <div class="field"><label>纸张大小</label>
@@ -1785,7 +1791,7 @@ $('#view-doc').innerHTML=`
       <div class="hf-title">页眉<span class="muted">常用 1.5cm（距纸张顶端，版心上方）；页眉文字留空则不出页眉</span></div>
       <div class="grid-4">
         <div class="field"><label>页眉距顶端（cm）</label><input class="input" id="pg-header" type="number" min="0.1" max="8" step="0.1" value="1.5"></div>
-        <div class="field" style="grid-column:span 2"><label>页眉文字</label><input class="input" id="hd-text" type="text" placeholder="如：XXXX"></div>
+        <div class="field" style="grid-column:span 2"><label>页眉文字</label><input class="input" id="hd-text" type="text" placeholder="如：哈尔滨市平房区审计局"></div>
         <div class="field"><label>页眉字体 / 字号（磅）</label>
           <div style="display:flex;gap:6px">
             <select class="input" id="hd-font" style="flex:1;min-width:0">
@@ -1843,6 +1849,37 @@ $('#view-doc').innerHTML=`
         <div class="field" style="grid-column:span 3"><label>&nbsp;</label><div class="muted" style="font-size:12px">页脚文字与页码同一行、分列两端；页码位置（外侧/内侧/居中）仍在下方「页码」卡片里设。</div></div>
       </div>
     </div>
+    <div class="hf-sect">
+      <div class="hf-title">装订标记（两钉）<span class="muted">GB/T 9704—2012 6.3：两钉外订眼距版面上下边缘各 70mm（±4mm）；这里只在两个订书钉位置各画一段虚线，打印可见</span></div>
+      <label class="check-item inline-check"><input type="checkbox" id="bd-enable"><span class="ci-txt"><b>加装订标记（两个订书钉位置的短虚线）</b></span></label>
+      <div id="bd-body" style="display:none">
+        <div class="grid-4">
+          <div class="field"><label>显示范围</label>
+            <select class="input" id="bd-scope">
+              <option value="all" selected>每页都显示</option>
+              <option value="first">仅第一页</option>
+            </select>
+          </div>
+          <div class="field"><label>距纸张左边缘（mm）</label><input class="input" id="bd-x" type="number" min="3" max="27" step="0.5" value="15"></div>
+          <div class="field"><label>上钉外眼距上边缘（mm）</label><input class="input" id="bd-topgap" type="number" min="10" max="200" step="1" value="70"></div>
+          <div class="field"><label>下钉外眼距下边缘（mm）</label><input class="input" id="bd-botgap" type="number" min="10" max="200" step="1" value="70"></div>
+        </div>
+        <div class="grid-4">
+          <div class="field"><label>钉长（mm，24/6 钉冠宽）</label><input class="input" id="bd-len" type="number" min="4" max="40" step="1" value="12"></div>
+          <div class="field"><label>线型</label>
+            <select class="input" id="bd-dash">
+              <option value="dash" selected>虚线</option>
+              <option value="dot">点线</option>
+              <option value="solid">实线</option>
+            </select>
+          </div>
+          <div class="field"><label>线粗（mm）</label><input class="input" id="bd-width" type="number" min="0.1" max="2" step="0.1" value="0.3"></div>
+          <div class="field"><label>颜色</label><input class="input" id="bd-color" type="text" value="808080" placeholder="如 808080 或 000000"></div>
+        </div>
+        <div class="muted" style="font-size:12px;margin-top:6px">国标依据：GB/T 9704—2012 第 6.3 条「订位为两钉外订眼距版面上下边缘各 70 mm，允许误差 ±4 mm」；平订时钉锯距书脊 3～5 mm。默认距左 15 mm，落在 28 mm 左边距的空白里，不压字。钉长 12 mm 为标准 24/6 订书钉的钉冠宽度，改大改小只影响标记长度。</div>
+      </div>
+    </div>
+
     <div class="grid-4" style="margin-top:10px">
       <div class="field" style="grid-column:span 4;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
         <button class="btn btn-primary btn-sm" id="pg-apply-std">套用标准版式</button>
@@ -1867,8 +1904,8 @@ $('#view-doc').innerHTML=`
     <label class="check-item inline-check"><input type="checkbox" id="rh-enable"><span class="ci-txt"><b>插入红头（发文机关标志 + 文种 + 红色分隔线）</b></span></label>
     <div id="rh-body" style="display:none">
       <div class="grid-2">
-        <div class="field"><label>抬头第一行（党委议事协调机构办公室）</label><input class="input" id="rh-organ1" value="XXXX"></div>
-        <div class="field"><label>抬头第二行（XXXX）</label><input class="input" id="rh-organ2" value="XXXX"></div>
+        <div class="field"><label>抬头第一行（党委审计委员会办公室）</label><input class="input" id="rh-organ1" value="中共哈尔滨市平房区委审计委员会办公室"></div>
+        <div class="field"><label>抬头第二行（审计局）</label><input class="input" id="rh-organ2" value="哈尔滨市平房区审计局"></div>
       </div>
       <div class="grid-3">
         <div class="field"><label>文种名（大字）</label><input class="input" id="rh-doctitle" value="审计通知书" placeholder="如：审计通知书"></div>
@@ -1922,7 +1959,7 @@ $('#view-doc').innerHTML=`
     <label class="check-item inline-check"><input type="checkbox" id="sg-enable"><span class="ci-txt"><b>添加落款（发文机关署名 + 成文日期）</b></span></label>
     <div id="sg-body" style="display:none">
       <div class="field"><label>落款单位（每行一个，两个及以上自动以无边框表格插入）</label>
-        <textarea class="input" id="sg-units" rows="3" style="width:100%">XXXX</textarea>
+        <textarea class="input" id="sg-units" rows="3" style="width:100%">哈尔滨市平房区审计局</textarea>
       </div>
       <div class="grid-2">
         <div class="field"><label>成文日期（留空自动取当天）</label><input class="input" id="sg-date" value="" placeholder="如 2026年12月1日"></div>
@@ -1955,11 +1992,11 @@ $('#view-doc').innerHTML=`
       <div class="grid-2">
         <div class="field"><label>抄送机关（可留空，多个用顿号分隔）</label>
           <div style="display:flex;gap:6px">
-            <input class="input" id="cp-copyto" value="" placeholder="如：XXXX、XXXX" style="flex:1;min-width:0">
+            <input class="input" id="cp-copyto" value="" placeholder="如：区财政局、区人社局" style="flex:1;min-width:0">
             <button type="button" class="btn btn-ghost btn-sm" id="cp-copyto-pick" style="flex:none">名录选择</button>
           </div>
         </div>
-        <div class="field"><label>印发机关</label><input class="input" id="cp-printorgan" value="XXXX"></div>
+        <div class="field"><label>印发机关</label><input class="input" id="cp-printorgan" value="哈尔滨市平房区审计局"></div>
       </div>
       <div class="field"><label>印发日期（留空自动取当天，自动加“印发”）</label><input class="input" id="cp-printdate" value="" placeholder="如 2026年12月1日"></div>
       <div class="check-grid" style="margin-top:8px">
@@ -2203,26 +2240,29 @@ $('#view-doc').innerHTML=`
 `;
 
 /* 示例公文 */
-const DOC_SAMPLE=`关于进一步规范会议室使用管理的通知
+const DOC_SAMPLE=`关于2025年度区级预算执行和其他财政收支
+审计查出问题整改情况的报告
 
-各科室：
+区政府：
 
-为进一步提高会议室使用效率，保障各类会议有序开展，现就有关事项通知如下。
+根据《中华人民共和国审计法》规定，2026年3月至6月，区审计局对2025年度区级预算执行和其他财政收支情况进行了审计。针对审计查出的问题，各相关单位高度重视，认真组织整改，现将整改情况报告如下。
 
-一、预约使用
-各部门使用会议室应提前一天预约，注明会议名称、时间、参会人数及所需设备；临时会议应至少提前一小时预约，以便统筹安排。
+一、总体整改情况
+各被审计单位坚持问题导向，建立整改台账，明确整改责任和时限，实行销号管理。截至目前，审计报告反映的32个问题中，已完成整改30个，正在整改2个，整改完成率93.75%。
 
-二、使用要求
-（一）会议期间保持室内安静，手机调至静音，不得在室内吸烟、用餐。
-（二）使用投影、音响等设备时按操作说明规范使用，会后及时关闭电源。
-（三）会议结束后整理桌椅、清理桌面，关闭门窗和照明。
+二、主要问题的整改情况
+（一）关于部分预算单位项目资金支出进度缓慢的问题。相关单位优化项目实施流程，加快资金拨付，截至2026年9月底，滞留资金已全部拨付到位。
 
-三、日常管理
-会议室由办公室统一管理，每周检查一次设备与卫生；对多次预约未使用或未按要求使用的部门，予以提醒。
+1. 建立预算执行通报机制。按月通报各单位支出进度，对进度滞后的单位进行约谈。
+2. 强化项目前期准备。督促单位提前做好项目论证和采购准备，避免资金闲置。
 
-请各部门遵照执行。
+（二）关于个别单位往来款项长期未清理的问题。相关单位成立清理专班，对历史往来逐项核实，已清理收回资金126.5万元。
 
-XXXX
+三、下一步工作打算
+（1）持续跟踪尚未完成整改的事项，确保问题整改到位。
+（2）健全长效机制，推动审计成果转化为治理效能。
+
+哈尔滨市平房区审计局
 2026年11月30日`;
 
 window.routeInit.doc={fn:initDoc};
@@ -2529,6 +2569,25 @@ function initDoc(){
   $('#ft-align').addEventListener('change',e=>{DOC.hf.footer.align=e.target.value;scheduleDoc()});
   $('#hd-line').addEventListener('change',e=>{DOC.hf.header.line=e.target.checked;scheduleDoc()});
 
+  /* ===== 装订标记（两钉位置的短虚线，打印可见） ===== */
+  const bdBody=$('#bd-body');
+  if($('#bd-enable')){
+    $('#bd-enable').addEventListener('change',e=>{
+      DOC.page.binding.enabled=e.target.checked;
+      bdBody.style.display=e.target.checked?'block':'none';
+      scheduleDoc();
+    });
+    $('#bd-scope').addEventListener('change',e=>{DOC.page.binding.scope=e.target.value;scheduleDoc()});
+    $('#bd-dash').addEventListener('change',e=>{DOC.page.binding.dash=e.target.value;scheduleDoc()});
+    [['bd-x','x'],['bd-width','width'],['bd-topgap','topGap'],['bd-botgap','bottomGap'],['bd-len','nailLen']].forEach(([id,k])=>{
+      $('#'+id).addEventListener('input',e=>{const v=parseFloat(e.target.value);if(!isNaN(v)){DOC.page.binding[k]=v;scheduleDoc()}});
+    });
+    $('#bd-color').addEventListener('input',e=>{
+      DOC.page.binding.color=String(e.target.value||'').replace(/^#/,'').trim()||'808080';scheduleDoc();
+    });
+  }
+
+
   /* ===== ② 红头 ===== */
   $('#rh-enable').addEventListener('change',e=>{
     DOC.redHead.enabled=e.target.checked;
@@ -2550,7 +2609,7 @@ function initDoc(){
    ['rh-organscale','organScale'],['rh-titlescale','titleScale'],['rh-linesize','lineSize']].forEach(([id,k])=>{
     $('#'+id).addEventListener('input',e=>{const v=parseFloat(e.target.value);if(!isNaN(v)){DOC.redHead[k]=v;scheduleDoc()}});
   });
-  /* 文号自动生成：默认用机关常规代字，序号按年份本地递增 */
+  /* 文号自动生成：默认用审计局常规代字，序号按年份本地递增 */
   $('#rh-docno-gen').onclick=()=>{
     const no=nextDocNo(DOC_NO_PREFIX.general);
     $('#rh-docno').value=no;DOC.redHead.docNo=no;scheduleDoc();
@@ -3627,6 +3686,26 @@ function pageFooterHtml(pn,pageNo,totalPages,pg){
   </div>`;
 }
 
+/* 生成装订标记（两个订书钉位置各一段短虚线）：x=距纸张左边缘，上钉外眼距上边缘 topGap，
+   下钉外眼距下边缘 bottomGap，每段长 nailLen（标准 24/6 订书钉钉冠宽 12mm）；打印与预览一致 */
+function pageBindingHtml(pg,pageNo){
+  const b=DOC.page.binding||{};
+  if(!b.enabled)return '';
+  if(b.scope==='first'&&pageNo!==1)return '';
+  const style=b.dash==='solid'?'solid':(b.dash==='dot'?'dotted':'dashed');
+  const col='#'+String(b.color||'808080').replace(/^#/,'');
+  const w=Number(b.width)||0.3;
+  /* 线中心对齐 x mm：左侧外移半个线宽 */
+  const left=Math.max(0,(Number(b.x)||15)-w/2);
+  const len=Math.max(4,Math.min(40,Number(b.nailLen)||12));
+  const tg=Math.max(0,Number(b.topGap)||70),bg=Math.max(0,Number(b.bottomGap)||70);
+  const topY=tg;
+  let botY=pg.height-bg-len;
+  if(botY<topY+len)botY=Math.max(0,Math.min(pg.height-len,topY+len));   /* 纸太矮时两钉不重叠 */
+  const seg=y=>`<div class="doc-bind" style="position:absolute;left:${left}mm;top:${y}mm;height:${len}mm;width:0;border-left:${w}mm ${style} ${col};pointer-events:none"></div>`;
+  return seg(topY)+seg(botY);
+}
+
 /* 富文本表格渲染：黑色细边框、单元格文字保留换行、支持横向合并；纵向合并的延续格留空 */
 function richTableHtml(tbl,gapPx){
   if(!tbl)return '<div></div>';
@@ -3857,7 +3936,7 @@ async function renderDoc(){
     const col=(colophonOn&&pi===hostIdx)
       ?`<div class="doc-colophon" style="position:absolute;left:${pg.left}mm;right:${pg.right}mm;bottom:${pg.bottom}mm">${colophonHtml}</div>`:'';
     const pageCls='doc-page'+(colophonOn&&pi===hostIdx?' has-colophon':'');
-    out+=`<div class="${pageCls}" style="width:${pg.width}mm;height:${pg.height}mm;padding:${pg.top}mm ${pg.right}mm ${pg.bottom}mm ${pg.left}mm">${hdHtml}${segs.map(segHtml).join('')}${footer}${col}</div>`;
+    out+=`<div class="${pageCls}" style="width:${pg.width}mm;height:${pg.height}mm;padding:${pg.top}mm ${pg.right}mm ${pg.bottom}mm ${pg.left}mm">${hdHtml}${pageBindingHtml(pg,pageNo)}${segs.map(segHtml).join('')}${footer}${col}</div>`;
   });
 
   /* ===== 容器（不再是单长页） ===== */
@@ -4022,6 +4101,34 @@ function makeFooter(align){
   })]});
 }
 
+/* 装订标记 → 页眉内的浮动画形图片：整页高的透明画布，只在两个订书钉位置各画一段短线
+   （长 12mm，标准 24/6 钉冠宽；上钉外眼距上 70mm、下钉外眼距下 70mm，GB/T 9704—2012 6.3），
+   衬于文字下方、不占版面；预览、打印与导出 Word 三处一致 */
+function bindNailDataUrl(b,pageHmm){
+  const SCALE=24;                                        /* 24 px/mm：0.3mm 线约 7px，缩放打印仍清晰 */
+  const wPx=Math.max(4,Math.round((Number(b.width)||0.3)*SCALE));
+  const hPx=Math.max(240,Math.round(pageHmm*SCALE));
+  const cv=document.createElement('canvas');
+  cv.width=wPx;cv.height=hPx;
+  const ctx=cv.getContext('2d');
+  ctx.clearRect(0,0,wPx,hPx);
+  ctx.strokeStyle='#'+String(b.color||'808080').replace(/^#/,'');
+  ctx.lineWidth=wPx;
+  if(b.dash==='solid'){ctx.setLineDash([])}
+  else if(b.dash==='dot'){ctx.setLineDash([1,Math.max(3,Math.round(0.8*SCALE))]);ctx.lineCap='round';ctx.lineWidth=Math.max(2,Math.round(wPx*0.9))}
+  else ctx.setLineDash([Math.max(3,Math.round(1.2*SCALE)),Math.max(3,Math.round(0.9*SCALE))]);
+  const len=Math.max(4,Math.min(40,Number(b.nailLen)||12));
+  const tg=Math.max(0,Number(b.topGap)||70),bg=Math.max(0,Number(b.bottomGap)||70);
+  const nail=yMm=>{
+    const y=Math.round(yMm*SCALE),h=Math.round(len*SCALE);
+    ctx.beginPath();ctx.moveTo(wPx/2,y);ctx.lineTo(wPx/2,y+h);ctx.stroke();
+  };
+  let botY=pageHmm-bg-len;
+  if(botY<tg+len)botY=Math.max(0,Math.min(pageHmm-len,tg+len));
+  nail(tg);nail(botY);
+  return cv.toDataURL('image/png');
+}
+
 async function exportDocx(){
   if(!DOC.model||(!DOC.model.nodes.length&&!DOC.model.title)){toast('无内容','请先输入或载入公文正文','warn');return}
   const logger=DOC.logger,pg=DOC.page,rh=DOC.redHead,pn=DOC.pageNumber,model=DOC.model;
@@ -4160,15 +4267,38 @@ async function exportDocx(){
   if(pnStartPage>2)logger.info('提示：页码起始页设为第 '+pnStartPage+' 页，Word 页码按节控制，导出后请在该页前插入分节符，否则前几页仍会带页码。');
   const hd=DOC.hf.header,hdTxt=String(hd.text||'').trim();
   const ftTxt=String(DOC.hf.footer.text||'').trim();
-  if(hdTxt){
-    const mkHeader=()=>new docx.Header({children:[new docx.Paragraph({
-      alignment:DOC_ALIGN[hd.align||'center'],
-      border:hd.line?{bottom:{style:docx.BorderStyle.SINGLE,size:6,color:'000000',space:1}}:undefined,
-      children:[cnRun(hdTxt,FONT_DOC[hd.font||'fangsong'],hd.size||14)]
-    })]});
-    headers={default:mkHeader()};
-    if(needEven)headers.even=mkHeader();
-    if(hideFirst)headers.first=mkHeader();
+  /* 装订标记（两钉）：作为页眉内的浮动画形，衬于文字下方，随页眉在每页（或仅首页）出现，打印可见；
+     画布覆盖整页高度，两条短线按 mm 定位，纵向位置由 topGap/bottomGap 决定 */
+  const bind=DOC.page.binding||{};
+  const bindOn=!!bind.enabled;
+  const bindFirstOnly=bindOn&&bind.scope==='first';
+  const mm2px=mm=>Math.max(1,mm*96/25.4);
+  function bindImgRun(){
+    return new docx.ImageRun({
+      data:bindNailDataUrl(bind,pg.height),
+      transformation:{width:mm2px(Number(bind.width)||0.3),height:mm2px(pg.height)},
+      floating:{
+        horizontalPosition:{relative:docx.HorizontalPositionRelativeFrom.PAGE,
+          offset:Math.round(((Number(bind.x)||15)-(Number(bind.width)||0.3)/2)*36000)},   /* 1mm = 36000 EMU */
+        verticalPosition:{relative:docx.VerticalPositionRelativeFrom.PAGE,offset:0},
+        wrap:{type:docx.TextWrappingType.NONE},
+        behindDocument:true,allowOverlap:true
+      }
+    });
+  }
+  if(hdTxt||bindOn){
+    const bindAll=bindOn&&!bindFirstOnly;                 /* 每页都放 */
+    const mkHeader=withBind=>new docx.Header({children:[
+      new docx.Paragraph({
+        alignment:DOC_ALIGN[hd.align||'center'],
+        border:hd.line?{bottom:{style:docx.BorderStyle.SINGLE,size:6,color:'000000',space:1}}:undefined,
+        children:hdTxt?[cnRun(hdTxt,FONT_DOC[hd.font||'fangsong'],hd.size||14)]:[]
+      }),
+      ...(withBind?[new docx.Paragraph({children:[bindImgRun()]})]:[])
+    ]});
+    headers={default:mkHeader(bindAll)};
+    if(needEven)headers.even=mkHeader(bindAll);
+    if(hideFirst||bindFirstOnly)headers.first=mkHeader(bindOn);
   }
   if(pn.enabled||ftTxt){
     let odd='center',even='center';
@@ -4183,7 +4313,7 @@ async function exportDocx(){
   /* o.cont=true：续前节编号（版记页接着正文页码，不重新起算）；o.titlePage 可覆盖首页不同
      注意：titlePage 属于节属性（sectPr 的 w:titlePg），必须写在 properties 顶层，放进 page 里会被库忽略 */
   const pageProps=(o)=>{
-    const tp=(o&&typeof o.titlePage==='boolean')?o.titlePage:hideFirst;
+    const tp=(o&&typeof o.titlePage==='boolean')?o.titlePage:(hideFirst||bindFirstOnly);
     const props={page:{
         size:{width:mm2twip(pg.width),height:mm2twip(pg.height),
           orientation:pg.orient==='landscape'?docx.PageOrientation.LANDSCAPE:docx.PageOrientation.PORTRAIT},
@@ -7309,11 +7439,11 @@ const DOC_TEMPLATES=[
 
 /* 机关名录（分类），用于主送、抄送点选；可在界面自行补充 */
 const ORG_DIRECTORY=[
-{group:'上级机关',items:['XXXX','XXXX','XXXX']},
-{group:'XXXXXXXX',items:['XXXX','XXXX','XXXX','XXXX','XXXX']},
-{group:'区直部门',items:['XXXX','XXXX','XXXX','XXXX','XXXX','XXXX','XXXX','XXXX','XXXX','XXXX','XXXX','XXXX','XXXX','XXXX','XXXX','XXXX','XXXX','XXXX','XXXX','XXXX']},
-{group:'人大政协',items:['XXXX','XXXX']},
-{group:'街道与镇',items:['XXXX','XXXX','XXXX','XXXX','XXXX','XXXX','XXXX','XXXX','XXXX','XXXX']}
+{group:'上级机关',items:['黑龙江省审计厅','中共哈尔滨市委审计委员会办公室','哈尔滨市审计局']},
+{group:'区委区政府',items:['中共哈尔滨市平房区委','哈尔滨市平房区人民政府','中共哈尔滨市平房区委审计委员会','平房区纪委监委机关','区委组织部','区委宣传部','区委政法委','区委编办','区委巡察办']},
+{group:'区直部门',items:['区财政局','区人力资源和社会保障局','区发展和改革局','区住房和城乡建设局','区教育局','区卫生健康局','区民政局','区市场监督管理局','区税务局','区自然资源局','区水务局','区农业农村局','区司法局','区城市管理局','区国有资产监督管理局','区统计局','区医疗保障局','区应急管理局','区营商环境建设监督局','区工业信息科技局']},
+{group:'人大政协',items:['区人民代表大会常务委员会','区政治协商会议委员会']},
+{group:'街道与镇',items:['平房街道办事处','新疆街道办事处','新伟街道办事处','联盟街道办事处','保国街道办事处','友协街道办事处','兴建街道办事处','建安街道办事处','平新街道办事处','平房镇政府']}
 ];
 
 /* ============================================================
@@ -7340,7 +7470,7 @@ const HELP_HTML=`
   <div class="r10-help">
     <h4 id="start">快速上手（三步）</h4>
     <ol>
-      <li>双击打开 <b>离线办公系统.html</b>（或先运行「启动系统.bat」），从左侧选择要使用的功能。</li>
+      <li>双击打开 <b>审计局离线办公系统.html</b>（或先运行「启动系统.bat」），从左侧选择要使用的功能。</li>
       <li>在页面内点击选择文件（或直接把文件拖进去），公文类也可直接粘贴文字；不确定怎么用就点各模块的 <b>「一键试用」</b>。</li>
       <li>确认预览无误后，点导出/下载按钮，成品会保存到浏览器默认下载目录。</li>
     </ol>
@@ -7605,7 +7735,7 @@ const mainPick=$('#docMainPick');if(mainPick)mainPick.onclick=()=>showOrgDirecto
 
 /* ============================================================
  * 兜底文件核对（换机自检）
- * 场景：把整个「离线办公系统」目录拷到另一台机器后，
+ * 场景：把整个「审计局离线办公系统」目录拷到另一台机器后，
  *       打开主程序点「文件核对」，选一次程序目录，即可逐文件
  *       与随包发布的基线（兜底清单.js：路径 + 大小 + CRC32）比对，
  *       列出比原机「更改 / 新增 / 缺失」的文件。
@@ -7776,7 +7906,7 @@ function fbRender(res,mf,elSum,elBody){
 /* 导出差异报告 */
 function fbExport(res,mf){
   if(!res)return;
-  var lines=['离线办公系统 · 文件核对报告','生成时间：'+new Date().toLocaleString(),
+  var lines=['审计局离线办公系统 · 文件核对报告','生成时间：'+new Date().toLocaleString(),
     '基线版本：'+mf.ver+'（'+mf.count+' 个文件，'+fbFmtSize(mf.bytes)+'）',
     '扫描文件：'+res.scanned+'　一致：'+res.same+'　修改/新增：'+res.diffs.length+'　缺失：'+res.missing.length,''];
   var i;
@@ -7800,7 +7930,7 @@ async function fbOpenDialog(){
   try{mf=await fbLoadManifest()}catch(e){toast('无法核对',e.message,'err');return}
   var body='<div class="r10-summary" style="background:#eef3fa;border:1px solid #dbe4f0;font-weight:400;line-height:1.7">'+
     '基线：<b>'+escapeHtml(mf.title)+'</b>　版本 '+escapeHtml(mf.ver)+'　共 <b>'+mf.count+'</b> 个文件（'+fbFmtSize(mf.bytes)+'）<br>'+
-    '用法：点下方按钮选择程序所在文件夹（选「离线办公系统」目录或其上级目录均可）。程序会逐文件比对<b>大小 + CRC32</b>，列出比基线<b>更改、新增、缺失</b>的文件。'+
+    '用法：点下方按钮选择程序所在文件夹（选「审计局离线办公系统」目录或其上级目录均可）。程序会逐文件比对<b>大小 + CRC32</b>，列出比基线<b>更改、新增、缺失</b>的文件。'+
     '<span style="color:#7a8794">（不含 _dev/ 开发脚本与 *.zip 压缩包）</span></div>'+
     '<div style="display:flex;gap:10px;align-items:center;margin:12px 0"><button class="btn btn-primary btn-sm" id="fb-pick">📁 选择程序目录</button>'+
     '<span id="fb-stat" style="font-size:13px;color:#6b7885">尚未扫描</span></div>'+
@@ -7934,7 +8064,7 @@ function showOrgDirectory(mode){
 <script>
 /*__M15_START__*/
 /* #######################################################################
-   # 模块 A：文件同步（界面参考 FreeFileSync 14，代码独立实现）
+   # 模块 A：文件同步（复刻 FreeFileSync 14.13 主窗口）
    # 第十六轮增强：
    #   1) 多个文件夹对可同时参与一次比较 / 同步（每个对可勾选是否参与）
    #   2) 配置可命名保存到本机，顶部下拉随时切换、修改、删除
@@ -9394,7 +9524,7 @@ window.routeInit.ffs = { fn: initFfs };
 
 
 /* #######################################################################
-   # 模块 B：文档搜索（参考 BBdoc 的搜索界面与“文件发现→建索引→搜索”流程）
+   # 模块 B：文档搜索（复刻 BBdoc 的搜索界面与“文件发现→建索引→搜索”流程）
    # 增强：名称与内容均支持“正则”搜索（新增需求）
    # 说明：索引保存在浏览器 IndexedDB，关闭页面后再打开可继续使用；
    #       内容提取覆盖 txt/md/csv/json/xml/html/docx/xlsx/pptx/pdf 等常见格式。
@@ -10816,7 +10946,7 @@ function bbExtList() {
 
 function initBbdoc() {
   $('#view-bbdoc').innerHTML =
-  '<div class="page-head"><h2>文档搜索</h2><p>参考 BBdoc 的检索流程独立实现：按类型、大小、时间段、名称、标签、目录与内容组合检索本地文档，支持正则与重复文件查找。</p></div>' +
+  '<div class="page-head"><h2>文档搜索</h2><p>复刻 BBdoc：按类型、大小、时间段、名称、标签、目录与内容组合检索本地文档，支持正则与重复文件查找。</p></div>' +
   '<div class="bb-app">' +
     '<div class="bb-rail" id="bb-rail"></div>' +
     '<div class="bb-main">' +
@@ -14719,12 +14849,12 @@ function sealAuthor(){
     var proof=document.querySelector('.brand-proof');
     if(!proof && host){
       proof=document.createElement('i');proof.className='brand-proof';
-      proof.innerHTML='作者· XXXX <b>'+AUTHOR_NAME+'</b>';
+      proof.innerHTML='作者· 平房区审计局 <b>'+AUTHOR_NAME+'</b>';
       host.appendChild(proof);
     }
     if(proof){
       var b=proof.querySelector('b');
-      if(!b){ proof.innerHTML='作者· XXXX <b>'+AUTHOR_NAME+'</b>'; }
+      if(!b){ proof.innerHTML='作者· 平房区审计局 <b>'+AUTHOR_NAME+'</b>'; }
       else if(b.textContent.trim()!==AUTHOR_NAME){ b.textContent=AUTHOR_NAME; }
     }
     var all=document.querySelectorAll('[data-author]');
